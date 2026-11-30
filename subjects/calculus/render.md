@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | 对话回复 | CommonMark，不解析 LaTeX | 不用 LaTeX；简单符号用 Unicode，分数用 `/`，分段/多行用 text 代码块 |
 | `notes/*.md` | Obsidian / 飞书，支持 LaTeX | 按下面的行内/独立公式规则 |
-| HTML/PDF 导出 | 浏览器（启用 KaTeX/MathJax 时） | 可用 LaTeX；导出后实际打开检查 |
+| HTML/PDF 导出 | 现代浏览器原生 MathML，离线无需脚本 | 正常出口自动结构化排版；导出后实际打开检查 |
 
 对话里必须给 LaTeX 时，先写「LaTeX 源码如下」并放进代码块，同时给 Unicode 可读版。
 
@@ -43,4 +43,6 @@
 
 ## 导出适配与保真
 
-通用规则见 `references/scientific-display.md`，CLI `scripts/scientific_text.py`。静态HTML不假定已有KaTeX/MathJax，走可读回退；Anki用其原生MathJax边界并保留可读备份。分数整体括号保留倒数/幂范围；范数 ‖v‖ 不等于绝对值。表格竖线转义，不改成斜线。
+通用规则见 `references/scientific-display.md`，CLI `scripts/scientific_text.py`。静态HTML用离线原生MathML；Anki支持时用单份原生MathJax，不附重复源码或备份。分数整体括号保留倒数/幂范围；范数 ‖v‖ 不等于绝对值。表格竖线转义，不改成斜线。
+
+教学公式默认直接可见，不把整式包在反引号里。具体行列式/矩阵、cases、左右极限和积分微分示例，以及普通代码/源码选项边界见科学展示契约 v5.7.4。

@@ -10,6 +10,7 @@ import argparse
 import html
 import json
 import re
+import sys
 from pathlib import Path
 
 SYMBOLS = dict(zip(
@@ -18,7 +19,7 @@ SYMBOLS = dict(zip(
 SYMBOLS.update(dict(zip(
     'le leq ge geq ne neq approx equiv infty times cdot pm mp to rightarrow leftarrow leftrightarrow rightleftharpoons in notin subset subseteq cup cap partial nabla forall exists'.split(),
     '≤ ≤ ≥ ≥ ≠ ≠ ≈ ≡ ∞ × · ± ∓ → → ← ↔ ⇌ ∈ ∉ ⊂ ⊆ ∪ ∩ ∂ ∇ ∀ ∃'.split())))
-SYMBOLS.update({'prime': '′', 'circ': '°', 'sum': 'Σ', 'prod': 'Π', 'int': '∫',
+SYMBOLS.update({'prime': '′', 'circ': '°', 'sum': '∑', 'prod': '∏', 'int': '∫',
                 'sin': 'sin', 'cos': 'cos', 'tan': 'tan', 'log': 'log', 'ln': 'ln',
                 'exp': 'exp', 'lim': 'lim', 'min': 'min', 'max': 'max',
                 'langle': '⟨', 'rangle': '⟩', 'lvert': '|', 'rvert': '|',
@@ -42,120 +43,12 @@ def chemistry_text(raw):
 class Unsupported(ValueError):
     pass
 
-class Reader:
-    def __init__(self, text):
-        self.text, self.pos = text, 0
-
-    def group(self):
-        while self.pos < len(self.text) and self.text[self.pos].isspace():
-            self.pos += 1
-        if self.pos >= len(self.text) or self.text[self.pos] != '{':
-            raise Unsupported('expected braced argument')
-        self.pos += 1
-        value = self.read('}')
-        if self.pos >= len(self.text):
-            raise Unsupported('unclosed group')
-        self.pos += 1
-        return value
-
-    def read(self, end=None):
-        out = []
-        while self.pos < len(self.text):
-            ch = self.text[self.pos]
-            if ch == end:
-                break
-            self.pos += 1
-            if ch == '}':
-                raise Unsupported('unmatched group')
-            if ch == '{':
-                self.pos -= 1
-                out.append('(' + self.group() + ')')
-            elif ch in '^_':
-                while self.pos < len(self.text) and self.text[self.pos].isspace():
-                    self.pos += 1
-                if self.pos < len(self.text) and self.text[self.pos] == '{':
-                    arg = self.group()
-                elif self.pos < len(self.text) and self.text[self.pos] == '\\':
-                    match = re.match(r'\\([A-Za-z]+)', self.text[self.pos:])
-                    if match is None or match.group(1) not in SYMBOLS:
-                        raise Unsupported('unsupported script macro')
-                    arg = SYMBOLS[match.group(1)]
-                    self.pos += len(match.group())
-                elif self.pos < len(self.text):
-                    arg = self.text[self.pos]
-                    self.pos += 1
-                else:
-                    raise Unsupported('missing script argument')
-                translation = SUPERSCRIPT if ch == '^' else SUBSCRIPT
-                converted = arg.translate(translation)
-                out.append(converted if all(ord(c) in translation for c in arg) else ch + '(' + arg + ')')
-            elif ch == '\\':
-                match = re.match(r'[A-Za-z]+|.', self.text[self.pos:])
-                if match is None:
-                    raise Unsupported('trailing backslash')
-                cmd = match.group()
-                self.pos += len(cmd)
-                if cmd in SYMBOLS:
-                    out.append(SYMBOLS[cmd])
-                elif cmd in ('frac', 'dfrac', 'tfrac'):
-                    a, b = self.group(), self.group()
-                    out.append('((' + a + ')/(' + b + '))')
-                elif cmd == 'sqrt':
-                    index = ''
-                    if self.pos < len(self.text) and self.text[self.pos] == '[':
-                        stop = self.text.find(']', self.pos)
-                        if stop < 0:
-                            raise Unsupported('unclosed root index')
-                        index = self.text[self.pos:stop + 1]
-                        self.pos = stop + 1
-                    out.append(('root' + index if index else 'sqrt') + '(' + self.group() + ')')
-                elif cmd in ('mathrm', 'operatorname'):
-                    out.append(self.group())
-                elif cmd in ('mathbf', 'boldsymbol', 'vec', 'hat', 'bar', 'overline', 'underline', 'mathbb', 'mathcal'):
-                    out.append(cmd + '(' + self.group() + ')')
-                elif cmd in ('ce', 'text'):
-                    # Preserve chemistry's own syntax, including charges/isotopes,
-                    # instead of pretending that every ^ is a math exponent.
-                    start = self.pos
-                    depth = 0
-                    if start >= len(self.text) or self.text[start] != '{':
-                        raise Unsupported('expected chemistry argument')
-                    for index in range(start, len(self.text)):
-                        depth += (self.text[index] == '{') - (self.text[index] == '}')
-                        if depth == 0:
-                            raw = self.text[start + 1:index]
-                            self.pos = index + 1
-                            break
-                    else:
-                        raise Unsupported('unclosed chemistry argument')
-                    if '\\' in raw:
-                        raise Unsupported('complex chemistry macro')
-                    out.append(chemistry_text(raw) if cmd == 'ce' else raw)
-                elif cmd in ('left', 'right'):
-                    if self.pos < len(self.text) and self.text[self.pos] == '.':
-                        self.pos += 1
-                    pass  # sizing only; following delimiter is preserved
-                elif cmd in (',', ';', '!', ' ', 'quad', 'qquad'):
-                    out.append(' ')
-                elif cmd == '|':
-                    out.append('‖')
-                elif cmd in ('{', '}', '%', '$', '#', '&', '_'):
-                    out.append(cmd)
-                elif cmd == '\\':
-                    out.append('; ')
-                else:
-                    raise Unsupported('unsupported macro \\' + cmd)
-            else:
-                out.append(ch)
-        return ''.join(out)
-
 
 def readable_math(source):
+    from math_display import parse, MathSyntax
     try:
-        reader = Reader(source)
-        text = reader.read()
-        return text, None
-    except Unsupported as exc:
+        return parse(source).plain(), None
+    except MathSyntax as exc:
         return source, str(exc)
 
 
@@ -229,13 +122,8 @@ def segments(text):
         yield 'text', text[literal:], False
 
 
-def code_literal(text):
-    longest = max((len(m.group()) for m in re.finditer(r'`+', text)), default=0)
-    ticks = '`' * max(1, longest + 1)
-    return ticks + ' ' + text.replace('\n', ' ') + ' ' + ticks
 
-
-NATIVE_EXTRA = {'begin', 'end', 'cr', 'hline'}
+NATIVE_EXTRA = {'begin', 'end', 'cr', 'hline', 'det', 'iint', 'iiint', 'oint', 'limits', 'nolimits', 'displaystyle', 'textstyle', 'arcsin', 'arccos', 'arctan', 'textit'}
 NATIVE_ENVS = {'matrix', 'pmatrix', 'bmatrix', 'vmatrix', 'Vmatrix', 'cases', 'aligned', 'array', 'gathered', 'split'}
 
 def native_math(source):
@@ -261,7 +149,7 @@ def native_math(source):
     if stack or len(re.findall(r"\\left\b", source)) != len(re.findall(r"\\right\b", source)):
         return False
     _, warning = readable_math(source)
-    return warning is None or warning.startswith('unsupported macro')
+    return warning is None or warning.startswith('unsupported macro') or warning.startswith('unsupported environment')
 
 
 def sr_answer(text):
@@ -278,11 +166,31 @@ def sr_answer(text):
     return ''.join(out)
 
 
+def chat_formula(source):
+    from math_display import parse, teaching, MathSyntax
+    try:
+        visible=teaching(parse(source))
+    except MathSyntax:
+        visible=source
+    if '\n' in visible:
+        # A readable, aligned symbol layout, never raw TeX in a teaching block.
+        return '\n```text\n'+visible+'\n```\n'
+    return re.sub(r'([\\`*_])', r'\\\1', visible)
+
+
 def adapt(text, target='chat'):
     """Return display text plus warnings; unknown formula source stays visible."""
     out, warnings = [], []
     for kind, value, block in segments(str(text)):
         if kind != 'math':
+            if kind=='code' and '\n' not in value and value.startswith('`'):
+                inner=value.strip('`').strip()
+                parts=list(segments(inner))
+                if len(parts)==1 and parts[0][0]=='math':
+                    visible, problem=readable_math(parts[0][1])
+                    if problem is None:
+                        out.append(chat_formula(parts[0][1]) if target=='chat' else adapt(inner,target)[0])
+                        continue
             out.append(value)
             continue
         plain, warning = readable_math(value)
@@ -296,15 +204,21 @@ def adapt(text, target='chat'):
         elif target == 'anki' and native:
             out.append(('\\[' + value.replace('\n', ' ') + '\\]') if block else '\\(' + value + '\\)')
         else:
-            out.append(code_literal(plain) if target in ('chat', 'obsidian') else plain)
+            out.append(chat_formula(value) if target=='chat' and warning is None else (re.sub(r'([\\`*_])', r'\\\1', plain) if target in ('chat','obsidian') else plain))
     return ''.join(out), warnings
 
 
 def html_text(text, mathjax=False):
-    """Safe offline HTML; Anki MathJax gets an always-visible readable fallback."""
+    """One visible result: browser-native MathML offline, MathJax on Anki."""
     out = []
     for kind, value, block in segments(str(text)):
         if kind != 'math':
+            if kind=='code' and '\n' not in value and value.startswith('`'):
+                inner=value.strip('`').strip()
+                parts=list(segments(inner))
+                if len(parts)==1 and parts[0][0]=='math' and readable_math(parts[0][1])[1] is None:
+                    out.append(html_text(inner,mathjax))
+                    continue
             safe = html.escape(value, quote=False).replace('\n', '<br>')
             if kind == 'text':
                 safe = re.sub(r'(?<![\w*])\*([^*\n]+)\*(?![\w*])', r'<em>\1</em>', safe)
@@ -314,9 +228,13 @@ def html_text(text, mathjax=False):
         safe = html.escape(plain, quote=False).replace('\n', '<br>')
         if mathjax and native_math(value):
             tex = ('\\[' if block else '\\(') + value.replace('\\|', r'\Vert ').replace('\n', ' ') + ('\\]' if block else '\\)')
-            out.append(html.escape(tex, quote=False) + '<span class="science-fallback"> [可读：' + safe + ']</span>')
+            out.append(html.escape(tex, quote=False))
         else:
-            out.append('<code class="science-fallback">' + safe + '</code>')
+            from math_display import mathml, MathSyntax
+            try:
+                out.append(mathml(value, block))
+            except MathSyntax:
+                out.append('<span class="science-fallback">' + safe + '</span>')
     return ''.join(out)
 
 
@@ -325,16 +243,21 @@ def table_cell(value):
 
 
 def main():
+    try:
+        sys.stdout.reconfigure(encoding="utf-8")
+    except (AttributeError, ValueError):
+        pass
     parser = argparse.ArgumentParser(description=__doc__)
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument('--text')
     group.add_argument('--input', type=Path)
     parser.add_argument('--target', choices=['chat', 'obsidian', 'anki', 'html'], default='chat')
     parser.add_argument('--json', action='store_true')
+    parser.add_argument('--source', action='store_true', help='明确请求原始源码；不适配、不解除代码包装')
     args = parser.parse_args()
     source = args.text if args.text is not None else args.input.read_text(encoding='utf-8')
-    rendered, warnings = adapt(source, args.target)
-    if args.target in ('anki', 'html'):
+    rendered, warnings = (source, []) if args.source else adapt(source, args.target)
+    if not args.source and args.target in ('anki', 'html'):
         rendered = html_text(source, mathjax=args.target == 'anki')
     print(json.dumps({'text': rendered, 'warnings': warnings}, ensure_ascii=False) if args.json else rendered)
     return 0

@@ -3,7 +3,7 @@
   "updated": "2026-11-12",
   "note": "能力契约：每项能力的输入、输出、失败态与入口。entry/reference 指向的文件必须存在，由 run_checks.py 的 capabilities 检查强制。",
   "capabilities": [
-    {"id": "scientific-display", "name": "科学记号分目标显示", "entry": "scripts/scientific_text.py", "reference": "references/scientific-display.md", "inputs": ["--text 或 --input", "target chat/obsidian/anki/html；只解释显式公式，不猜裸文本"], "outputs": ["分目标可读式或原生MathJax加可读回退", "warnings保留未知宏原式；源记录不改"], "failure_modes": ["代码/金额/裸Unicode不作全局转换", "未知或复杂记号保留完整源码，不声称完整TeX解释器"]},
+    {"id": "scientific-display", "name": "科学记号分目标显示", "entry": "scripts/scientific_text.py", "reference": "references/scientific-display.md", "inputs": ["--text 或 --input；明确索要源码可 --source", "target chat/obsidian/anki/html；只解释显式公式，不猜裸文本"], "outputs": ["分目标可见教学式、离线原生MathML或单份原生MathJax", "warnings保留未知宏原式；源记录不改"], "failure_modes": ["代码/金额/裸Unicode不作全局转换", "未知或复杂记号保留完整源码，不声称完整TeX解释器"]},
     {
       "id": "source-ledger",
       "name": "资料标定与缺口检测",
