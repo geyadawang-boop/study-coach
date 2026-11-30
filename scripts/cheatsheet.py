@@ -27,6 +27,7 @@ import html
 import json
 import sys
 from pathlib import Path
+from scientific_text import adapt, html_text, table_cell
 
 
 def load_jsonl(path: Path) -> tuple[list[dict], int]:
@@ -134,7 +135,7 @@ def build_data(kb: Path, limits: dict) -> tuple[dict, dict]:
 def table_md(headers: list[str], rows: list[list[str]]) -> list[str]:
     out = ["| " + " | ".join(headers) + " |", "| " + " | ".join("---" for _ in headers) + " |"]
     for row in rows:
-        out.append("| " + " | ".join(cell.replace("|", "/") for cell in row) + " |")
+        out.append("| " + " | ".join(table_cell(adapt(cell, "chat")[0]) for cell in row) + " |")
     return out
 
 
@@ -210,7 +211,7 @@ p.note { color: #444; font-size: 8pt; margin: 0 0 3mm; }
 
 
 def esc(value: object) -> str:
-    return html.escape(str(value or ""), quote=False)
+    return html_text(str(value or ""))
 
 
 def html_table(headers: list[str], rows: list[list[str]]) -> str:

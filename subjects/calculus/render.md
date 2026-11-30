@@ -40,3 +40,7 @@
 2. **考场版**：省略显然步骤，保留得分点，控制篇幅。
 
 两套必须结论一致。考场版省略的步骤要说明「考场上可略，因为评分细则不设点」。
+
+## 导出适配与保真
+
+通用规则见 `references/scientific-display.md`，CLI `scripts/scientific_text.py`。静态HTML不假定已有KaTeX/MathJax，走可读回退；Anki用其原生MathJax边界并保留可读备份。分数整体括号保留倒数/幂范围；范数 ‖v‖ 不等于绝对值。表格竖线转义，不改成斜线。

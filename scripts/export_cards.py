@@ -30,6 +30,7 @@ import re
 import sys
 from datetime import date
 from pathlib import Path
+from scientific_text import adapt, sr_answer
 
 BAD_NAME = re.compile(r'[\\/:*?"<>|#^\[\]\s]+')
 CARD_FILE = re.compile(r"^(CARD-\d+)-")
@@ -103,7 +104,7 @@ def prompt_for(card: dict) -> str:
     )
 
 
-def build_note(card: dict, generated: str, legacy: bool = False) -> str:
+def build_note(card: dict, generated: str, legacy: bool = False, raw: bool = False) -> str:
     cid = str(card.get("id"))
     ctype = str(card.get("type") or "")
     title = str(card.get("title") or cid)
@@ -126,6 +127,9 @@ def build_note(card: dict, generated: str, legacy: bool = False) -> str:
     if isinstance(errors, list) and errors:
         body.append("**相关错题**：" + "；".join(str(e) for e in errors))
 
+    if not raw:
+        prompt = adapt(prompt, 'obsidian')[0]
+        signal = adapt(signal, 'obsidian')[0]
     lines = [
         "---",
         f"id: {cid}",
@@ -148,7 +152,12 @@ def build_note(card: dict, generated: str, legacy: bool = False) -> str:
     if signal:
         lines += [f"**触发信号**：{signal}", ""]
     lines += [prompt, "?"] + ([""] if legacy else [])
-    lines += body or ["（卡片内容待补）"]
+    answer = "\n".join(body or ["（卡片内容待补）"])
+    if not raw:
+        answer = sr_answer(answer)
+        # Default SR multiline cards stop at an empty line. Keep the complete
+        # answer contiguous, including prose paragraphs and display math.
+    lines += answer.split("\n")
     lines += ["", "#review", ""]
     return "\n".join(lines)
 
@@ -167,12 +176,12 @@ def managed_note(content: str) -> str:
     front += "# study-coach:frontmatter sha256=" + front_digest + "\n"
     return front + "---\n\n" + MANAGED_START + digest + " -->\n\n" + body + "\n" + MANAGED_END + "\n"
 
-def merge_note(old: str, fresh: str, legacy: str | None = None) -> str:
+def merge_note(old: str, fresh: str, legacy: str | None = None, previous: str | None = None) -> str:
     """Replace only unedited managed content. Never guess a legacy baseline."""
     new = managed_note(fresh)
     if "study-coach:card:" not in old:
         normalize = lambda text: normalized_body(re.sub(r"(?m)^generated: .*?$", "generated: DATE", text))
-        if normalize(old) not in {normalize(fresh), normalize(legacy or fresh)}:
+        if normalize(old) not in {normalize(fresh), normalize(legacy or fresh), normalize(previous or fresh)}:
             raise ValueError("legacy note differs from current source; preserve and reconcile manually")
         comments = SR.findall(old)
         if comments:
@@ -241,7 +250,7 @@ def main() -> int:
         fresh = build_note(card, generated)
         try:
             old = target.read_text(encoding="utf-8") if target.is_file() else None
-            content = merge_note(old, fresh, build_note(card, generated, legacy=True)) if old is not None else managed_note(fresh)
+            content = merge_note(old, fresh, build_note(card, generated, legacy=True, raw=True), build_note(card, generated, raw=True)) if old is not None else managed_note(fresh)
         except ValueError as exc:
             conflicts.append({"path": target.as_posix(), "reason": str(exc)})
             continue

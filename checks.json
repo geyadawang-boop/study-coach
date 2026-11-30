@@ -190,6 +190,11 @@
       "id": "integration_regressions",
       "level": "error",
       "desc": "临时合成库 CLI：排期确定性与旧due、共享UTC/截至日期、Obsidian状态和手写保护、跨库Anki身份与迁移、双侧及无穷极限、考点均分、模拟卷表格列数"
+    },
+    {
+      "id": "scientific_display",
+      "level": "error",
+      "desc": "科学符号分目标展示：聊天/Obsidian/Anki/离线HTML、代码金额保护、分数作用域、化学电荷及生物Unicode、旧笔记迁移与SR段落、表格/结构图符号"
     }
   ]
 }

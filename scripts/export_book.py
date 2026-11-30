@@ -18,6 +18,7 @@ import html
 import json
 from datetime import datetime
 from pathlib import Path
+from scientific_text import html_text, adapt
 
 
 def load(path: Path) -> tuple[list[dict], int]:
@@ -161,7 +162,7 @@ def as_markdown(
             lines.append("")
     else:
         lines.extend(["_无_", ""])
-    return "\n".join(lines)
+    return adapt("\n".join(lines), "obsidian")[0]
 
 
 HTML_HEAD = """<!doctype html>
@@ -194,7 +195,7 @@ def as_html(
     cards: list[dict], errors: list[dict], concept: str | None, only_errors: bool = False
 ) -> str:
     stamp = datetime.now().astimezone().strftime("%Y-%m-%d %H:%M %z")
-    esc = html.escape
+    esc = html_text
     out = [HTML_HEAD, "<h1>习题册</h1>"]
     out.append(f'<p class="meta">生成时间：{esc(stamp)}'
                + (f"｜筛选考点：{esc(concept)}" if concept else "") + "</p>")

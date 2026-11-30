@@ -97,7 +97,7 @@ description: "通用备考与学习教练，适用于任何有教材和考试的
 - **多解必须验算**：并列多解时，常规解法排第一且必须完整；每种替代解法都按 `subjects/<学科>/verification.md` 的方式逐条验证，并写清适用与失效条件。来源给 URL + 访问日期；没联网就说「未外部检索」，不把模型记忆说成外部资料。
 - **检索先跑脚本**：要外部解法时先跑 `scripts/web_search.py`（Brave → Yahoo → Bing，零 API Key，结果先过查询词相关性门），读 `status` 与 `providerAttempts`；只有 `status=ok` 才算检索成功，`degraded` 只能当线索并标注「结果偏少 / 未按域名过滤」，`error`（`challenge-detected` / `timeout` / `no-results` / `no-relevant-results`）一律按「未外部检索」降级，并写清失败原因。检索顺序是本地库 → 教材/真题 → B 站 → StackExchange → arXiv；StackExchange 必须先用英文关键词（中文题干用 `--fallback-query` 补英文），只用于验算与反例，不作考纲依据。
 - **开场先浓缩**：新会话先跑 `scripts/session_digest.py`（默认 ≤ 2000 字，只读 `progress.md` 与 `records/*.jsonl`，不读 `notes/`），再按摘要里的指针取单篇；不整库读入，也不靠上下文记忆状态。上下文只能抑制、不能回收，关键状态必须每讲落到 `progress.md`。
-- **对话公式用 Unicode**：聊天窗按 CommonMark 渲染，不解析 `$...$` 与 `$$...$$`。对话里用 π、≤、→、x²，分数写 `a/b`，分段/多行放 `text` 代码块；`notes/*.md` 才用 LaTeX，两套不混写。
+- **对话公式用 Unicode**：先按 `references/scientific-display.md` 选择出口；需要转换时运行 `scripts/scientific_text.py --target chat`，保留作用域与未知源码。聊天窗按 CommonMark 渲染，不解析 `$...$` 与 `$$...$$`。对话里用 π、≤、→、x²，分数写 `a/b`，分段/多行放 `text` 代码块；`notes/*.md` 才用 LaTeX，两套不混写。
 - **引用可回指**：引用必须落到 `DOC#页码` 或 URL；指不到就删，不引用没打开过的资料。
 - **纠错回流**：用户指出讲错时，按"改笔记 → 新建卡片并 supersede → 补同考点题 → 记 AI 易错模式"四步处理，不静默改口。
 - **本地优先**：教材、真题、手写作业不外传；外部检索只发必要片段，不整页上传。
@@ -143,7 +143,8 @@ description: "通用备考与学习教练，适用于任何有教材和考试的
 | 跨讲义/真题/知识库检索，按定理/步骤/例题/陷阱过滤，hit@k 评估；可选语义检索（`embed` + `--mode semantic`，缺后端退出 3） | `scripts/kb_index.py` |
 | 按考点或错题导出可打印习题册 | `scripts/export_book.py` |
 | 验算解答步骤（逐步等价 + 特殊值） | `scripts/step_check.py` |
-| 学科记号、公式渲染、题型术语、误解库 | `subjects/<学科>/`（当前有 `calculus/` 与 `history/`：syllabus、render/exam-patterns、misconceptions、glossary） |
+| 化学/生物/数学符号不显示、聊天与卡片公式转换 | `scripts/scientific_text.py`、`references/scientific-display.md`；化学 `subjects/chemistry/render.md`，生物 `subjects/biology/render.md`，验证见各自 verification.md |
+| 学科记号、公式渲染、题型术语、误解库 | `subjects/<学科>/`（当前有 `calculus/`、`history/`，以及 chemistry/biology 显示与验证约定：syllabus、render/exam-patterns、misconceptions、glossary） |
 | 该学科怎么验算/验证、多解怎么逐条核 | `subjects/<学科>/verification.md` |
 | 查询每个能力的输入/输出/失败态 | `references/capabilities.json` |
 | 需要固定输出格式与渲染检查 | `references/output-contract.md` |

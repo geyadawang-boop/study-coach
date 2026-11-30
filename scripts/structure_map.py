@@ -25,6 +25,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from scientific_text import table_cell
 
 TIERS = ("必掌握", "高频", "了解")
 NO_PREREQ = {"无", "-", "—", "–", "none", "None", ""}
@@ -64,7 +65,7 @@ def parse_map(path: Path) -> list[dict]:
         text = line.strip()
         if not text.startswith("|"):
             continue
-        cells = [cell.strip() for cell in text.strip("|").split("|")]
+        cells = [cell.strip().replace("\\|", "|") for cell in re.split(r"(?<!\\)\|", text[1:-1] if text.endswith("|") else text[1:])]
         if len(cells) < 4:
             continue
         if all(re.fullmatch(r":?-{3,}:?", cell) for cell in cells if cell):
@@ -154,7 +155,7 @@ def merge_rows(rows: list[dict]) -> tuple[list[dict], list[str]]:
 
 
 def mermaid_text(value: str) -> str:
-    return MERMAID_BAD.sub("/", value).replace('"', "'")
+    return "".join(f"#{ord(ch)};" if ch in '()[]{}<>|&"\n\r' else ch for ch in value)
 
 
 def build(kb: Path) -> tuple[str, dict]:
@@ -230,7 +231,7 @@ def build(kb: Path) -> tuple[str, dict]:
         "| --- | --- | --- |",
     ]
     for tier in TIERS:
-        lines.append(f"| {tier} | {len(tiers[tier])} | {'、'.join(tiers[tier]) or '-'} |")
+        lines.append(f"| {tier} | {len(tiers[tier])} | {table_cell('、'.join(tiers[tier]) or '-')} |")
 
     lines += ["", "## 依赖关系", ""]
     if edge_count:
@@ -238,7 +239,7 @@ def build(kb: Path) -> tuple[str, dict]:
         for row in rows:
             for pre in row["prerequisites"]:
                 if pre in names:
-                    lines.append(f"| {pre} | {row['name']} |")
+                    lines.append(f"| {table_cell(pre)} | {table_cell(row['name'])} |")
     else:
         lines.append("- 暂无前置关系；如果知识点之间确有依赖，补进 `01-知识地图.md` 的前置列。")
 
