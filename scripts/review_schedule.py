@@ -29,34 +29,16 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import sys
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 
-_ZONE = None
+from record_time import zone, review_time, review_order, persisted_due
 LADDER = {1: 1, 2: 3, 3: 7, 4: 16}
 LADDER_LONG = 35
 REV_ID = re.compile(r"^REV-(\d{4,})$")
 GRADE = re.compile(r"^([^:]+):([1-4])$")
-
-
-def zone():
-    """STUDY_COACH_TZ 优先，其次本机时区；用于日期输入与展示，不覆盖完整时间戳的偏移。"""
-    global _ZONE
-    if _ZONE is None:
-        name = os.environ.get("STUDY_COACH_TZ", "").strip()
-        if name:
-            try:
-                from zoneinfo import ZoneInfo
-                _ZONE = ZoneInfo(name)
-            except Exception:
-                print(f"STUDY_COACH_TZ 不是合法时区：{name}", file=sys.stderr)
-                raise SystemExit(2)
-        else:
-            _ZONE = datetime.now().astimezone().tzinfo or timezone(timedelta(hours=8))
-    return _ZONE
 
 
 def parse_at(value: str | None) -> datetime:
@@ -68,16 +50,6 @@ def parse_at(value: str | None) -> datetime:
         parsed = datetime.fromisoformat(value)
     except ValueError:
         raise ValueError(f"--at 不是合法日期：{value}") from None
-    return parsed.replace(tzinfo=zone()) if parsed.tzinfo is None else parsed
-
-
-def review_time(value) -> datetime | None:
-    try:
-        if len(str(value)) == 10:
-            return datetime.combine(date.fromisoformat(str(value)), time(9, 0), tzinfo=zone())
-        parsed = datetime.fromisoformat(str(value))
-    except ValueError:
-        return None
     return parsed.replace(tzinfo=zone()) if parsed.tzinfo is None else parsed
 
 
@@ -122,21 +94,6 @@ def numeric_id(card_id: str) -> int:
     return sum(ord(ch) for ch in card_id)
 
 
-def review_order(row: dict) -> tuple[datetime, int, str]:
-    """按 UTC 时刻排序，同一时刻再按 REV 编号与原始 ID。
-
-    直接比较时间字符串会在混合偏移时倒退（09:00+08:00 早于 02:00+00:00，
-    但字符串更大），所以先解析并统一到 UTC；无法解析的排到最后交给回放告警。
-    """
-    when = review_time(row.get("ts"))
-    if when is None:
-        when = datetime.max.replace(tzinfo=timezone.utc)
-    else:
-        when = when.astimezone(timezone.utc)
-    match = REV_ID.match(str(row.get("id") or ""))
-    return (when, int(match.group(1)) if match else 0, str(row.get("id") or ""))
-
-
 def ordered(rows: list[dict]) -> list[dict]:
     """两条回放路径（FSRS 与四档阶梯）共用同一个排序入口。"""
     return sorted(rows, key=review_order)
@@ -153,7 +110,7 @@ def fsrs_scheduler():
         from fsrs import Scheduler
     except ImportError:
         return None
-    return Scheduler()
+    return Scheduler(enable_fuzzing=False)
 
 
 def replay_fsrs(history: list[dict], scheduler, warnings: list[str]) -> dict:
@@ -178,6 +135,9 @@ def replay_fsrs(history: list[dict], scheduler, warnings: list[str]) -> dict:
         card, _ = scheduler.review_card(
             card, Rating(rating), review_datetime=when.astimezone(timezone.utc)
         )
+        # A previously persisted due is authoritative, including legacy date-only
+        # records. Replaying must not silently move an already promised review.
+        card.due = persisted_due(row, card.due).astimezone(timezone.utc)
         used += 1
     return {"card": card, "used": used}
 
@@ -289,7 +249,8 @@ def main() -> int:
     cards_out: list[dict] = []
     states: dict[str, dict] = {}
     for card_id in selected:
-        history = ordered(by_card.get(card_id, []))  # 协议要求按真实时刻顺序重建状态
+        history = ordered([row for row in by_card.get(card_id, [])
+                           if (when := review_time(row.get("ts"))) is None or when <= at])  # 协议要求按真实时刻顺序重建状态
         if card_id not in known:
             warnings.append(f"{card_id} 不在 cards.jsonl 中，按新卡排期")
         if engine == "fsrs":
@@ -304,6 +265,8 @@ def main() -> int:
             interval = ladder_interval(ratings) if ratings else 0
             last = str(history[-1].get("ts") or "") if history else ""
             due = (review_time(last) or at) + timedelta(days=interval) if ratings else None
+            if due and history:
+                due = persisted_due(history[-1], due)
             info = {
                 "card_id": card_id, "reviews": len(ratings), "state": "ladder", "step": None,
                 "stability": None, "difficulty": None,
@@ -357,6 +320,7 @@ def main() -> int:
                 "rating": rating,
                 "interval_days": int(round(info["interval_days"] or 0)),
                 "due": info["due_date"],
+                "due_at": info["due"],
                 "engine": engine,
             })
             next_id += 1

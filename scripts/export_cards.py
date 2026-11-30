@@ -24,6 +24,7 @@ Exit codes: 0 = exported; 2 = bad args or missing knowledge base.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -102,7 +103,7 @@ def prompt_for(card: dict) -> str:
     )
 
 
-def build_note(card: dict, generated: str) -> str:
+def build_note(card: dict, generated: str, legacy: bool = False) -> str:
     cid = str(card.get("id"))
     ctype = str(card.get("type") or "")
     title = str(card.get("title") or cid)
@@ -146,10 +147,56 @@ def build_note(card: dict, generated: str) -> str:
     ]
     if signal:
         lines += [f"**触发信号**：{signal}", ""]
-    lines += [prompt, "?", ""]
+    lines += [prompt, "?"] + ([""] if legacy else [])
     lines += body or ["（卡片内容待补）"]
     lines += ["", "#review", ""]
     return "\n".join(lines)
+
+
+MANAGED_START = "<!-- study-coach:card:start sha256="
+MANAGED_END = "<!-- study-coach:card:end -->"
+SR = re.compile(r"<!--SR:.*?-->", re.DOTALL)
+
+def normalized_body(text: str) -> str:
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(line.rstrip() for line in SR.sub("", text).splitlines())).strip()
+
+def managed_note(content: str) -> str:
+    front, body = content.split("---\n\n", 1)
+    digest = hashlib.sha256(normalized_body(body).encode()).hexdigest()
+    front_digest = hashlib.sha256(front.encode()).hexdigest()
+    front += "# study-coach:frontmatter sha256=" + front_digest + "\n"
+    return front + "---\n\n" + MANAGED_START + digest + " -->\n\n" + body + "\n" + MANAGED_END + "\n"
+
+def merge_note(old: str, fresh: str, legacy: str | None = None) -> str:
+    """Replace only unedited managed content. Never guess a legacy baseline."""
+    new = managed_note(fresh)
+    if "study-coach:card:" not in old:
+        normalize = lambda text: normalized_body(re.sub(r"(?m)^generated: .*?$", "generated: DATE", text))
+        if normalize(old) not in {normalize(fresh), normalize(legacy or fresh)}:
+            raise ValueError("legacy note differs from current source; preserve and reconcile manually")
+        comments = SR.findall(old)
+        if comments:
+            new = new.replace("\n\n#review", "\n" + "\n".join(comments) + "\n\n#review", 1)
+        return new
+    pattern = re.compile(re.escape(MANAGED_START) + r"([0-9a-f]{64}) -->\n(.*?)" + re.escape(MANAGED_END), re.DOTALL)
+    matches = list(pattern.finditer(old))
+    if len(matches) != 1 or old.count("study-coach:card:start") != 1 or old.count("study-coach:card:end") != 1:
+        raise ValueError("malformed or duplicate managed markers")
+    match = matches[0]
+    old_front = old.split("---\n\n", 1)[0]
+    front_marker = re.search(r"(?m)^# study-coach:frontmatter sha256=([0-9a-f]{64})\n", old_front)
+    if front_marker is None or hashlib.sha256((old_front[:front_marker.start()] + old_front[front_marker.end():]).encode()).hexdigest() != front_marker.group(1):
+        raise ValueError("frontmatter edited or missing baseline; preserve YAML and reconcile manually")
+    body = match.group(2)
+    if hashlib.sha256(normalized_body(body).encode()).hexdigest() != match.group(1):
+        raise ValueError("handwritten changes inside managed block; preserve and reconcile manually")
+    block = pattern.search(new).group(0)
+    comments = SR.findall(body)
+    if comments:
+        block = block.replace("\n\n#review", "\n" + "\n".join(comments) + "\n\n#review", 1)
+    prefix = old[:match.start()]
+    prefix = new.split("---\n\n", 1)[0] + prefix[len(old_front):]
+    return prefix + block + old[match.end():]
 
 
 def existing_path(out: Path, cid: str) -> Path | None:
@@ -177,6 +224,7 @@ def main() -> int:
     created: list[str] = []
     updated: list[str] = []
     unchanged = 0
+    conflicts: list[dict] = []
     retired_skipped = 0
     touched: set[Path] = set()
 
@@ -190,8 +238,14 @@ def main() -> int:
             slug = slugify(str(card.get("title") or cid)) or "card"
             target = out_dir / f"{cid}-{slug}.md"
         touched.add(target)
-        content = build_note(card, generated)
-        if target.is_file() and target.read_text(encoding="utf-8") == content:
+        fresh = build_note(card, generated)
+        try:
+            old = target.read_text(encoding="utf-8") if target.is_file() else None
+            content = merge_note(old, fresh, build_note(card, generated, legacy=True)) if old is not None else managed_note(fresh)
+        except ValueError as exc:
+            conflicts.append({"path": target.as_posix(), "reason": str(exc)})
+            continue
+        if old == content:
             unchanged += 1
             continue
         existed = target.is_file()
@@ -215,6 +269,7 @@ def main() -> int:
         "created": created,
         "updated": updated,
         "unchanged": unchanged,
+        "conflicts": conflicts,
         "retiredSkipped": retired_skipped,
         "orphans": orphans,
         "skippedLines": skipped_lines,
@@ -228,9 +283,11 @@ def main() -> int:
             f"unchanged={unchanged} retired={retired_skipped} "
             f"orphans={len(orphans)} skipped={skipped_lines}"
         )
+        for conflict in conflicts:
+            print(f"conflict: {conflict['path']}: {conflict['reason']}", file=sys.stderr)
         for path in orphans:
             print(f"孤儿卡片（源记录已不存在）：{path}")
-    return 0
+    return 1 if conflicts else 0
 
 
 if __name__ == "__main__":

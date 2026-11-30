@@ -137,6 +137,10 @@ def build(rows: list[dict], title: str) -> tuple[dict, list[str], list[str]]:
     return data, warnings, errors
 
 
+def cell(value) -> str:
+    return str(value).replace("|", "\\|").replace("\r", " ").replace("\n", " ")
+
+
 def as_markdown(data: dict) -> str:
     lines = [BANNER, "", f"# 模拟卷组卷蓝图：{data['title']}", ""]
     lines.append(f"有效题 {data['questions']}，总分 {data['points']:g}；"
@@ -146,7 +150,7 @@ def as_markdown(data: dict) -> str:
     lines.extend(["## 卷面结构", "", "| 题型 | 题量 | 分值 | 占比 |", "| --- | --- | --- | --- |"])
     for name, slot in sorted(data["types"].items(), key=lambda kv: (-kv[1]["points"], kv[0])):
         share = slot["points"] / data["points"] if data["points"] else 0
-        lines.append(f"| {name} | {slot['count']} | {slot['points']:g} | {share:.0%} |")
+        lines.append(f"| {cell(name)} | {slot['count']} | {slot['points']:g} | {share:.0%} |")
     lines.append("")
 
     lines.extend([
@@ -157,8 +161,8 @@ def as_markdown(data: dict) -> str:
     for slot in data["slots"]:
         concepts = "、".join(slot["concepts"]) or "-"
         lines.append(
-            f"| {slot['mock_no']} | {slot['source']} | {slot['type']} | {slot['points']:g} | "
-            f"{slot['difficulty']} | {concepts} | {slot['textbook_ref'] or '-'} | "
+            f"| {cell(slot['mock_no'])} | {cell(slot['source'])} | {cell(slot['type'])} | {slot['points']:g} | "
+            f"{cell(slot['difficulty'])} | {cell(concepts)} | {cell(slot['textbook_ref'] or '-')} | "
             "只改参数或表述，锁定考点/骨架/难度 |"
         )
     lines.append("")

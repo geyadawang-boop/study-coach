@@ -6,8 +6,9 @@ Uses Anki's text-file headers (2.1.54+):
   #separator:tab / #html:true / #notetype column / #deck column
   #tags column / #guid column
 
-GUID is the card ID, so re-importing updates the same notes instead of
-duplicating them. No API key and no AnkiConnect required.
+New exports use a persisted knowledge-base UUID plus card ID, so moving the
+knowledge base or changing decks does not change GUIDs. Legacy TSV GUIDs are
+preserved in auto mode; explicit scoped migration creates new Anki notes. No API key and no AnkiConnect required.
 
 Usage:
   python export_anki.py --kb 学习库
@@ -21,6 +22,10 @@ Exit codes: 0 = exported; 2 = missing knowledge base or bad args.
 from __future__ import annotations
 
 import argparse
+import hashlib
+import os
+import tempfile
+import uuid
 import html
 import json
 import re
@@ -69,7 +74,7 @@ def back_html(card: dict) -> str:
     return "<br>".join(lines) or "（卡片内容待补）"
 
 
-def row_for(card: dict, deck: str, notetype: str) -> tuple[list[str], bool]:
+def row_for(card: dict, deck: str, notetype: str, guid: str | None = None) -> tuple[list[str], bool]:
     cid = str(card.get("id"))
     signal = signal_text(card)
     prompt = prompt_for(card)
@@ -86,7 +91,7 @@ def row_for(card: dict, deck: str, notetype: str) -> tuple[list[str], bool]:
         tags,
         one_line(deck) or "study-coach",
         one_line(notetype) or "Basic",
-        cid,
+        guid or cid,
     ]
     if any("\t" in field or "\n" in field for field in fields):
         raise ValueError(f"卡片 {cid} 的字段含制表符或换行，会破坏 TSV")
@@ -119,6 +124,8 @@ def main() -> int:
     parser.add_argument("--out", help="输出文件，默认 <kb>/views/anki-cards.tsv")
     parser.add_argument("--deck", default="study-coach", help="Anki 牌组名，默认 study-coach")
     parser.add_argument("--notetype", default="Basic", help="Anki 笔记类型，默认 Basic")
+    parser.add_argument("--guid-mode", choices=["auto", "scoped", "legacy"], default="auto",
+                        help="auto 保留旧 TSV 的 legacy GUID；新库使用持久 UUID；scoped 迁移会产生新 Anki 笔记")
     parser.add_argument("--all", action="store_true", help="含 retired 卡片")
     parser.add_argument("--dry-run", action="store_true", help="只报告，不写文件")
     parser.add_argument("--json", action="store_true")
@@ -134,6 +141,54 @@ def main() -> int:
 
     out = Path(args.out) if args.out else kb / "views/anki-cards.tsv"
     cards, skipped = load_cards(kb / "records/cards.jsonl")
+    identity_path = kb / ".study-coach/anki-identity.json"
+    warnings = []
+    identity_existed = identity_path.is_file()
+    try:
+        identity = json.loads(identity_path.read_text(encoding="utf-8")) if identity_existed else {}
+        if identity_existed and (not isinstance(identity, dict) or identity.get("schema") != 1 or not isinstance(identity.get("uuid"), str) or identity.get("mode") not in {"legacy", "scoped"}):
+            raise ValueError("invalid identity")
+        if identity_existed:
+            uuid.UUID(identity["uuid"])
+    except (ValueError, OSError) as exc:
+        print(f"无法读取 Anki identity，拒绝改变 GUID：{exc}", file=sys.stderr)
+        return 2
+    old_legacy = False
+    for old_export in {out, kb / "views/anki-cards.tsv"}:
+        if old_export.is_file():
+            for line in old_export.read_text(encoding="utf-8-sig").splitlines():
+                fields = line.split("\t")
+                if len(fields) == 6 and fields[-1].startswith("CARD-"):
+                    old_legacy = True
+    previous = identity.get("mode") or ("legacy" if old_legacy else None)
+    mode = (previous or "scoped") if args.guid_mode == "auto" else args.guid_mode
+    identity = {"schema": 1, "uuid": identity.get("uuid") or str(uuid.uuid4()), "mode": mode}
+    if mode == "legacy":
+        warnings.append("保留旧 CARD-* GUID；不同学习库仍可能碰撞。迁移 scoped 会创建新笔记，不保证旧排期关联，请先备份并在 Anki 手工迁移。")
+    if previous and previous != mode:
+        warnings.append("GUID 模式改变：Anki 可能创建新笔记；未自动迁移旧笔记或排期。")
+
+    if not args.dry_run:
+        # Publish a complete identity atomically without overwriting a concurrent
+        # first exporter. Both processes render using the winning UUID.
+        identity_path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=identity_path.parent,
+                                         prefix="anki-identity-", suffix=".tmp", delete=False) as handle:
+            json.dump(identity, handle)
+            temporary = Path(handle.name)
+        try:
+            if not identity_existed:
+                try:
+                    os.link(temporary, identity_path)
+                except FileExistsError:
+                    pass
+                identity = json.loads(identity_path.read_text(encoding="utf-8"))
+                if identity.get("mode") != mode:
+                    raise ValueError("concurrent export chose another GUID mode; retry")
+            elif json.loads(identity_path.read_text(encoding="utf-8")) != identity:
+                os.replace(temporary, identity_path)
+        finally:
+            temporary.unlink(missing_ok=True)
     rows: list[str] = list(HEADERS)
     exported = 0
     retired_skipped = 0
@@ -143,7 +198,8 @@ def main() -> int:
             if str(card.get("status", "")).lower() == "retired" and not args.all:
                 retired_skipped += 1
                 continue
-            fields, thin = row_for(card, args.deck, args.notetype)
+            guid = str(card.get("id")) if mode == "legacy" else hashlib.sha256((identity["uuid"] + ":" + str(card.get("id"))).encode()).hexdigest()[:32]
+            fields, thin = row_for(card, args.deck, args.notetype, guid)
             if thin:
                 incomplete.append(str(card.get("id")))
             rows.append("\t".join(fields))
@@ -167,6 +223,8 @@ def main() -> int:
         "skippedLines": skipped,
         "bytes": len(text.encode("utf-8")),
         "dryRun": args.dry_run,
+        "guidMode": mode,
+        "warnings": warnings,
     }
     if args.json:
         print(json.dumps(summary, ensure_ascii=False, indent=2))
@@ -175,6 +233,8 @@ def main() -> int:
             f"exported={exported} retired={retired_skipped} "
             f"incomplete={len(incomplete)} skipped={skipped} -> {out}"
         )
+        for warning in warnings:
+            print("warning: " + warning, file=sys.stderr)
         if incomplete:
             print("内容待补：" + "、".join(incomplete))
     return 0
