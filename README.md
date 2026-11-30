@@ -163,9 +163,9 @@ pip install sympy           # 步骤等价与特殊值验算
 仓库带 `package.json` 与零依赖安装器，只做本地 / Release 分发，不发布 npm registry：
 
 ```bash
-npm pack                                    # 产出 study-coach-5.7.3.tgz
-npx ./study-coach-5.7.3.tgz install --dest ~/.trae-cn/skills/study-coach
-npx ./study-coach-5.7.3.tgz doctor --dest ~/.trae-cn/skills/study-coach
+npm pack                                    # 产出 study-coach-5.7.4.tgz
+npx ./study-coach-5.7.4.tgz install --dest ~/.trae-cn/skills/study-coach
+npx ./study-coach-5.7.4.tgz doctor --dest ~/.trae-cn/skills/study-coach
 ```
 
 `install` 只覆盖同名文件，不删除目标目录里的任何内容；目标已有 `SKILL.md` 时要加 `--force`。`doctor` 会调用 Python 跑 39 项验收，所以 Python 3.11+（推荐 3.12 / 3.13）是硬要求，低于 3.11 会直接给出提示并以 2 退出，npm 只负责搬文件。
@@ -334,6 +334,6 @@ python scripts/route.py --eval evals/routing.jsonl
 
 新增规则时按「改协议 → 加 fixture → 加检查」走，避免只改文档不落测试。
 
-补丁 v5.7.3：[七项整合修复与迁移说明](references/release-v5.7.3.md)。
+补丁 v5.7.4：[正常教学公式与离线排版说明](references/release-v5.7.4.md)。
 
 科学公式与符号显示：[分目标展示说明](references/scientific-display.md)，覆盖聊天、Obsidian、Anki 和离线打印；化学/生物细节可从 SKILL 资源表进入。

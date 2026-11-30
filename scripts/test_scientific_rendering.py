@@ -20,7 +20,7 @@ class ScientificDisplayTests(unittest.TestCase):
             (r'1/\frac{a}{b}', '1/((a)/(b))'),
             (r'\frac{a}{b}^2', '((a)/(b))²'),
             (r'\frac{a+b}{c+d}', '((a+b)/(c+d))'),
-            (r'\sqrt{x+1}', 'sqrt(x+1)'),
+            (r'\sqrt{x+1}', '√(x+1)'),
             (r'\|v\|', '‖v‖'), (r'\alpha\leq\beta', 'α≤β'),
             ('x^ 2', 'x²'), (r'x_\alpha', 'x_(α)'),
             (r'\left. x\right|_{0}^{1}', ' x|₀¹'),
@@ -41,8 +41,9 @@ class ScientificDisplayTests(unittest.TestCase):
 
     def test_code_money_and_nonformula(self):
         source = r'cost $5 and $10; escaped \$x\$; `\(x^2\)`; ``$x$``' + '\n```tex\n$\\alpha$\n```\n    $x$\n'
-        self.assertEqual(adapt(source)[0], source)
-        self.assertIn('<code>', html_text(r'`\(x^2\)`', mathjax=True))
+        expected=source.replace(r'`\(x^2\)`','x²').replace('``$x$``','x')
+        self.assertEqual(adapt(source)[0], expected)
+        self.assertIn('<code>', html_text(r'`print(\"\(x^2\)\")`', mathjax=True))
 
     def test_targets_and_unknown_source(self):
         source = r'F $\frac{x}{2}$, \(\alpha\), $\ce{SO4^2-}$'
@@ -54,7 +55,8 @@ class ScientificDisplayTests(unittest.TestCase):
         self.assertIn(r'$\alpha$', obsidian)
         anki = html_text(source, mathjax=True)
         self.assertIn(r'\(\frac{x}{2}\)', anki)
-        self.assertIn('可读：', anki)
+        self.assertNotIn('可读：', anki)
+        self.assertNotIn('science-fallback', anki)
         self.assertNotIn(r'$\frac', anki)
         unknown = r'$\unknown{a+b}$'
         result, warnings = adapt(unknown)
@@ -62,7 +64,8 @@ class ScientificDisplayTests(unittest.TestCase):
         self.assertTrue(warnings)
         matrix = r'$\begin{pmatrix}a&b\\c&d\end{pmatrix}$'
         self.assertIn(r'\(\begin{pmatrix}', html_text(matrix, mathjax=True))
-        self.assertIn(r'\begin{pmatrix}', html_text(matrix))
+        self.assertIn('<mtable>', html_text(matrix))
+        self.assertNotIn(r'\begin{pmatrix}', html_text(matrix))
 
     def test_sr_answer_is_contiguous(self):
         result = sr_answer('first\n\nsecond\n\n$$\n\\frac{x}{2}\n\n+1\n$$\n\nlast')
@@ -106,6 +109,62 @@ class ScientificDisplayTests(unittest.TestCase):
             output=''.join(p.read_text(encoding='utf-8') for p in html_files)
             self.assertNotIn(r'\frac',output)
             self.assertIn('SO₄²⁻',output)
+
+    def test_common_learning_math_and_mathml(self):
+        import xml.etree.ElementTree as ET
+        from math_display import mathml
+        ns={'m':'http://www.w3.org/1998/Math/MathML'}
+        examples=[
+            (r'\begin{vmatrix}1&2\\3&4\end{vmatrix}=-2','│1  2│'),
+            (r'\left|\begin{matrix}1&2\\3&4\end{matrix}\right|=-2','│3  4│'),
+            (r'\begin{vmatrix}1&0&0\\0&2&0\\0&0&3\end{vmatrix}=6','│0  0  3│'),
+            (r'\int\limits_0^1 x^2\,\mathrm{d}x=\frac13','∫₀¹ x² dx=1/3'),
+            (r'\lim\limits_{x\to0^-} f(x)','lim(x→0⁻)'),
+            (r'\lim_{x\to0^+} f(x)','lim(x→0⁺)'),
+            (r'\frac{\mathrm{d}y}{\mathrm{d}x}','dy/dx'),
+            (r'\frac{\partial^2 f}{\partial x^2}','∂²f/∂x²'),
+            (r'\iint_D f(x,y)\,\mathrm{d}x\,\mathrm{d}y','∬'),
+            (r'\sum_{n=1}^{\infty}\frac{1}{n^2}','∑'),
+            (r'\begin{cases}x^2&\text{if }x<0\\x&x\ge0\end{cases}','x²'),
+            (r'\det A','det A')]
+        for source, visible in examples:
+            with self.subTest(source=source):
+                result,warnings=adapt('$'+source+'$','chat')
+                self.assertFalse(warnings)
+                self.assertIn(visible,result)
+                self.assertNotIn('\\begin',result)
+                tree=ET.fromstring(mathml(source))
+                self.assertIn('Cambria Math',tree.get('style'))
+                for tag in ('msub','msup','msubsup','munder','munderover'):
+                    for node in tree.findall('.//m:'+tag,ns):
+                        self.assertTrue(''.join(node[0].itertext()).strip())
+        for env,fences in [('matrix',[]),('pmatrix',['(',')']),('bmatrix',['[',']']),('vmatrix',[])]:
+            tree=ET.fromstring(mathml(r'\begin{'+env+r'}1&2\\3&4\end{'+env+'}'))
+            self.assertEqual([node.text for node in tree.findall('.//m:mo[@fence]',ns)],fences)
+            self.assertEqual(len(tree.findall('.//m:mtr',ns)),2)
+            self.assertEqual(len(tree.findall('.//m:mtd',ns)),4)
+            if env=='vmatrix':
+                table=tree.find('.//m:mtable',ns)
+                self.assertEqual(table.get('data-fenced'),'det')
+                self.assertIn('border-left:',table.get('style'))
+                self.assertIn('border-right:',table.get('style'))
+        underline=ET.fromstring(mathml(r'\underline{x}'))
+        self.assertIsNotNone(underline.find('.//m:munder',ns))
+        bad=r'\begin{vmatrix}1&2\\3\end{vmatrix}'
+        result,warnings=adapt('$'+bad+'$')
+        self.assertTrue(warnings)
+        self.assertIn('vmatrix',result)
+
+    def test_visible_chat_and_explicit_source_mode(self):
+        self.assertEqual(adapt(r'`$\ce{SO4^2-}$`')[0],'SO₄²⁻')
+        self.assertEqual(adapt(r'$\mathrm{SO}_{4}^{2-}$')[0],'SO₄²⁻')
+        program='`print("$x^2$")`'
+        self.assertEqual(adapt(program)[0],program)
+        proc=subprocess.run([sys.executable,str(ROOT/'scientific_text.py'),'--text',r'`$\ce{SO4^2-}$`','--source','--json'],capture_output=True,text=True,encoding='utf-8',env=ENV)
+        self.assertEqual(proc.returncode,0,proc.stderr)
+        self.assertEqual(json.loads(proc.stdout)['text'],r'`$\ce{SO4^2-}$`')
+        self.assertNotIn('science-fallback',html_text(r'$\frac13$',mathjax=True))
+        self.assertEqual(html_text(r'$\frac13$',mathjax=True).count(r'\('),1)
 
     def test_actual_old_fixture_migration(self):
         import export_cards
