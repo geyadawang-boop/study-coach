@@ -145,10 +145,10 @@ def main() -> int:
     warnings = []
     identity_existed = identity_path.is_file()
     try:
-        identity = json.loads(identity_path.read_text(encoding="utf-8")) if identity_path.is_file() else {}
-        if identity_path.is_file() and (not isinstance(identity, dict) or identity.get("schema") != 1 or not isinstance(identity.get("uuid"), str) or identity.get("mode") not in {"legacy", "scoped"}):
+        identity = json.loads(identity_path.read_text(encoding="utf-8")) if identity_existed else {}
+        if identity_existed and (not isinstance(identity, dict) or identity.get("schema") != 1 or not isinstance(identity.get("uuid"), str) or identity.get("mode") not in {"legacy", "scoped"}):
             raise ValueError("invalid identity")
-        if identity_path.is_file():
+        if identity_existed:
             uuid.UUID(identity["uuid"])
     except (ValueError, OSError) as exc:
         print(f"无法读取 Anki identity，拒绝改变 GUID：{exc}", file=sys.stderr)
