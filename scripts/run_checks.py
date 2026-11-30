@@ -3056,7 +3056,14 @@ def check_integration_regressions(root: Path) -> list[dict]:
     return []
 
 
+def check_scientific_display(root: Path) -> list[dict]:
+    proc = subprocess.run([sys.executable, str(root / "scripts/test_scientific_rendering.py")],
+                          capture_output=True, text=True, encoding="utf-8", errors="replace")
+    return [finding("error", proc.stdout + proc.stderr)] if proc.returncode else []
+
+
 CHECKS = {
+    "scientific_display": lambda root, kb: check_scientific_display(root),
     "integration_regressions": lambda root, kb: check_integration_regressions(root),
     "layout": lambda root, kb: check_layout(root),
     "frontmatter": lambda root, kb: check_frontmatter(root),

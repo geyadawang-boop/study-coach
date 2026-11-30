@@ -351,6 +351,12 @@ INTENTS = [
         ],
         "keys": ["哪个文档", "哪个脚本", "入口"],
     },
+    {
+        "id": "scientific-display",
+        "entry": "scripts/scientific_text.py",
+        "phrases": ["化学公式不显示", "生物上下标和序列方向丢失", "Anki公式显示源码", "离线HTML公式怎么读", "数学符号在聊天不显示"],
+        "keys": ["公式不显示", "符号不显示", "化学", "生物", "Anki公式", "离线HTML"],
+    },
 ]
 
 

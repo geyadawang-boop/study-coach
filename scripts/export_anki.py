@@ -33,6 +33,7 @@ import sys
 from pathlib import Path
 
 from export_cards import prompt_for, signal_text
+from scientific_text import html_text
 
 HEADERS = [
     "#separator:tab",
@@ -54,8 +55,7 @@ def tag_part(value: str) -> str:
 
 
 def htmlize(value: object) -> str:
-    text = html.escape(str(value or ""), quote=False).replace("\t", " ")
-    return text.replace("\r\n", "\n").replace("\r", "\n").replace("\n", "<br>")
+    return html_text(str(value or "").replace("\t", " ").replace("\r\n", "\n").replace("\r", "\n"), mathjax=True)
 
 
 def back_html(card: dict) -> str:
