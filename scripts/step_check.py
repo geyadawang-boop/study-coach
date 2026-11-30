@@ -110,12 +110,15 @@ def step_verdict(expr_a, expr_b, var, limit_at: str | None) -> tuple[str, str]:
     if limit_at is not None and var is not None:
         try:
             point = sp.sympify(limit_at)
-            lim = sp.limit(diff, var, point)
+            limits = [sp.limit(diff, var, point)] if point in (sp.oo, -sp.oo) else [
+                sp.limit(diff, var, point, dir="-"), sp.limit(diff, var, point, dir="+")]
         except Exception as exc:
             return "UNKNOWN", f"符号未归零，极限计算失败：{exc}；{evidence}"
-        if lim == 0:
+        if all(value == 0 for value in limits):
             return "LIMIT", f"仅在 {var}→{point} 时差极限为 0（非恒等）；{evidence}"
-        return "FAIL", f"{var}→{point} 时差极限为 {lim}"
+        if any(value.is_zero is False for value in limits):
+            return "FAIL", f"{var}→{point} 时差极限为 {limits}（有限点依次为左、右）"
+        return "UNKNOWN", f"{var}→{point} 时无法确认差极限为 0：{limits}"
 
     if all_zero is False:
         return "FAIL", f"数值反例：{evidence}"

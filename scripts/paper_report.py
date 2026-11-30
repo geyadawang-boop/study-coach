@@ -88,16 +88,17 @@ def build(rows: list[dict], paper: str | None) -> tuple[dict, list[str]]:
 
     concepts: dict[str, dict] = {}
     for row in valid:
-        names = as_list(row.get("concepts"))
+        names = list(dict.fromkeys(as_list(row.get("concepts"))))
         if not names:
             slot = concepts.setdefault("未归类", {"nos": [], "points": 0.0, "refs": set()})
             slot["nos"].append(str(row.get("no") or "?"))
             slot["points"] += as_float(row.get("points"))
             continue
+        share = as_float(row.get("points")) / len(names)
         for name in names:
             slot = concepts.setdefault(name, {"nos": [], "points": 0.0, "refs": set()})
             slot["nos"].append(str(row.get("no") or "?"))
-            slot["points"] += as_float(row.get("points"))
+            slot["points"] += share
             ref = str(row.get("textbook_ref") or "").strip()
             if ref:
                 slot["refs"].add(ref)
@@ -124,10 +125,8 @@ def build(rows: list[dict], paper: str | None) -> tuple[dict, list[str]]:
         if parent:
             parents[parent].append(str(row.get("no") or "?"))
 
-    classified_points = sum(
-        as_float(r.get("points")) for r in valid if as_list(r.get("concepts"))
-    )
-    if valid and classified_points != valid_points:
+    classified_points = sum(slot["points"] for name, slot in concepts.items() if name != "未归类")
+    if valid and abs(classified_points - valid_points) > 1e-8:
         warnings.append(
             f"考点分值合计 {classified_points:g} != 有效题总分 {valid_points:g}（有题未归类）"
         )
@@ -143,6 +142,7 @@ def build(rows: list[dict], paper: str | None) -> tuple[dict, list[str]]:
         "valid_points": valid_points,
         "pending": [{"no": str(r.get("no") or "?"), "conf": as_float(r.get("conf"))} for r in pending],
         "types": types,
+        "concept_points_policy": "题目分值按去重后的考点均分；无考点全额归未归类；待核题排除",
         "concepts": {k: {"nos": v["nos"], "points": v["points"], "refs": sorted(v["refs"])}
                      for k, v in concepts.items()},
         "difficulty": difficulty,
@@ -171,6 +171,7 @@ def as_markdown(report: dict) -> str:
         lines.append(f"| {cell(name)} | {slot['count']} | {slot['points']:g} | {share:.0%} |")
     lines.append("")
 
+    lines.append("考点分值口径：" + report["concept_points_policy"] + "。")
     lines.extend(["## 考点分布", "", "| 考点 | 题号 | 分值合计 | 教材节 |", "| --- | --- | --- | --- |"])
     for name, slot in sorted(report["concepts"].items(), key=lambda kv: (-kv[1]["points"], kv[0])):
         lines.append(

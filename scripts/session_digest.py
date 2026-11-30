@@ -19,6 +19,7 @@ import json
 import sys
 from datetime import date, timedelta
 from pathlib import Path
+from record_time import review_order, on_or_before
 
 TRUNCATE_NOTE = "\n…（已截断，完整内容在 records/ 与 progress.md）"
 
@@ -109,8 +110,7 @@ def build(kb: Path, days: int, at: date) -> tuple[str, dict]:
     latest: dict[str, dict] = {}
     for review in reviews:
         cid = str(review.get("card_id") or "")
-        when = str(review.get("ts") or "")
-        if cid and when >= str(latest.get(cid, {}).get("ts") or ""):
+        if cid and on_or_before(review, at) and (cid not in latest or review_order(review) >= review_order(latest[cid])):
             latest[cid] = review
     due = []
     for cid, review in latest.items():

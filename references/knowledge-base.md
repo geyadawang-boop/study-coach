@@ -158,7 +158,7 @@ python scripts/review_schedule.py --kb 学习库 --grade CARD-0007:3 --record
 python scripts/review_schedule.py --kb 学习库 --grade CARD-0007:3 --at 2026-11-08T18:30:00+08:00 --record
 ```
 
-调度器每次从 `records/reviews.jsonl` 按 `ts` 顺序重建状态，不另存黑箱；`--engine ladder` 或未装 `fsrs` 时退回下表，字段完全一致。`--record` 不传 `--at` 时写当前真实时间；显式传时间则原样保留偏移，同一天多次复习不会合并。`--at` 只给日期时按 `STUDY_COACH_TZ`（IANA 名称，未设则本机时区）的 09:00 解释；旧记录只有日期时也按同样规则兼容回放。`interval_days` 取整天、`due` 只存日期（视图按天比较）；要精确到分钟看命令输出里的 `due`。旧记录缺 `engine` 按 FSRS 正常回放。
+调度器每次从 `records/reviews.jsonl` 按 UTC 真实时刻、REV 编号顺序重建截至 `--at` 的状态，不另存黑箱；`--engine ladder` 或未装 `fsrs` 时退回下表，字段完全一致。`--record` 不传 `--at` 时写当前真实时间；显式传时间则原样保留偏移，同一天多次复习不会合并。`--at` 只给日期时按 `STUDY_COACH_TZ`（IANA 名称，未设则本机时区）的 09:00 解释；旧记录只有日期时也按同样规则兼容回放。`interval_days` 取整天、`due` 保留日期供视图兼容，新记录另存完整偏移的 `due_at`。FSRS 禁用随机扰动，重放优先恢复已存到期时间；旧 `due` 仅锚定本地日期，时分沿用确定性回放，避免把晚间分钟学习步改到当天 09:00。阶梯回放同样尊重已存到期日期。旧记录缺 `engine` 按 FSRS 正常回放。
 
 四档阶梯（仅作降级与对照）：
 
@@ -372,7 +372,9 @@ python scripts/export_cards.py --kb 学习库 --all --json
 ```
 
 - 每张卡一个文件：`notes/cards/CARD-0007-<标题>.md`，文件名带稳定 ID；标题改了也不改名，否则 Obsidian 会把同一张卡当成新卡，复习进度清零。
-- 卡片用多行语法：问题、单独一行 `?`、答案，末尾 `#review`；配 Spaced Repetition 插件即可复习。
+- 卡片用多行语法：`问题\n?\n答案`，问答之间没有空行；SR 插件注释紧贴答案，托管标记与卡片之间用空行隔开。
+- 新导出标记并校验托管正文与 YAML 基线；更新保留区外手写内容及区内 `<!--SR:...-->`，未手改的 YAML 随源更新。手改 YAML、托管正文或标记损坏时保留文件、报告 `conflicts` 并退出 1，不覆盖、不另建重复卡。
+- legacy 文件只有与当前源的旧/新渲染一致（忽略日期和 SR 注释）才自动迁移；源已变化或有用户编辑时无法推断基线，须先人工协调。`--dry-run` 不写入。
 - 不写 `views/`：视图每次重建会改变行号，而插件按路径与卡片位置记进度，放那里等于每次清零。
 - 在 Obsidian 或 Anki 里复习后，结果必须回写 `records/reviews.jsonl`，否则 `review_schedule.py` 与外部调度会各算一套，掌握度不一致。
 - 源记录删除后旧卡片文件保留并报 `orphans`；脚本不自动删，人工确认后再清。
@@ -388,7 +390,8 @@ python scripts/export_anki.py --kb 学习库 --deck "考研::数学" --all --jso
 
 - 输出 `views/anki-cards.tsv`，在 Anki 里 `File > Import` 选这个文件，按文件头自动识别分隔符、牌组、笔记类型与标签。
 - 文件头固定六行：`#separator:tab`、`#html:true`、`#notetype column:5`、`#deck column:4`、`#tags column:3`、`#guid column:6`（Anki 2.1.54+ 语法）。
-- 第六列是 `CARD-0007` 这样的稳定 ID，作为 GUID；重复导入会更新同一张笔记，不会重复建卡。这就是不需要 AnkiConnect 也能幂等同步的原因。
+- 新库第六列使用持久 `.study-coach/anki-identity.json` 中的 UUID 与卡片 ID 派生 GUID；不同库同编号不冲突，整个库移动或改 deck 不改变身份。保留并备份该身份文件；复制它代表同一库的副本，独立新库不要复制身份。损坏文件会拒绝导出，不自动重生 UUID。
+- 默认 `--guid-mode auto` 同时检测默认旧 TSV 与 `--out`：旧 `CARD-*` GUID 保留为 `legacy` 并明确警告跨库碰撞。旧 TSV 已移走时首次升级要显式 `--guid-mode legacy`。`--guid-mode scoped` 是显式迁移，会产生新笔记，不保证继承旧排期；先备份并在 Anki 人工协调旧笔记，脚本不修改真实 Anki 库。
 - 正面是问题与触发信号，背面是方法/步骤/边界/证据，正文转成 HTML（`<br>` 换行、`<b>` 小标题）；标题里的尖括号会被转义，不会被 Anki 当标签解析。
 - `status=retired` 的卡默认跳过；`--all` 才导出。字段内容为空时背面写「（卡片内容待补）」并在输出里列出 ID。
 - 在 Anki 里评分后同样要回写 `records/reviews.jsonl`；Anki 自己的调度与 `review_schedule.py` 不共享状态。

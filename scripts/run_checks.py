@@ -1181,8 +1181,8 @@ def check_anki_export(root: Path) -> list[dict]:
             fields = rows[0].split("\t")
             if len(fields) != 6:
                 out.append(finding("error", f"列数应为 6，实际 {len(fields)}"))
-            if fields[-1] != "CARD-0001":
-                out.append(finding("error", f"GUID 列不是 CARD-0001：{fields[-1]}"))
+            if not re.fullmatch(r"[0-9a-f]{32}", fields[-1]):
+                out.append(finding("error", f"新库 GUID 列不是命名空间标识：{fields[-1]}"))
             if "<b>方法</b>" not in fields[1]:
                 out.append(finding("error", "背面的步骤/方法没有渲染成 HTML"))
 
@@ -3046,7 +3046,18 @@ def check_confusion_stats(root: Path) -> list[dict]:
     return out
 
 
+def check_integration_regressions(root: Path) -> list[dict]:
+    proc = subprocess.run([sys.executable, str(root / "scripts/test_integration_regressions.py")],
+                          capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if proc.returncode:
+        return [finding("error", proc.stdout + proc.stderr)]
+    if "skipped=" in proc.stderr:
+        return [finding("warn", "集成回归的可选依赖分支未运行：" + proc.stderr.strip())]
+    return []
+
+
 CHECKS = {
+    "integration_regressions": lambda root, kb: check_integration_regressions(root),
     "layout": lambda root, kb: check_layout(root),
     "frontmatter": lambda root, kb: check_frontmatter(root),
     "routing": lambda root, kb: check_routing(root),
