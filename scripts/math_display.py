@@ -10,6 +10,48 @@ import re
 class MathSyntax(ValueError):
     pass
 
+def parts(node):
+    return [child for child in node.children if not (child.kind=='literal' and not child.value.strip())] if node.kind=='row' else [node]
+
+
+def grouped_base(node):
+    """A script on a product/sum/already-scripted group needs visible fences."""
+    if node.kind=='row':
+        values=parts(node)
+        if len(values)==1:
+            return grouped_base(values[0])
+        if len(values)<2:
+            return False
+        # Respect an author-written pair enclosing the whole base.
+        if values[0]==Node('literal','(') and values[-1]==Node('literal',')'):
+            level=0
+            for index,value in enumerate(values):
+                if value==Node('literal','('): level+=1
+                elif value==Node('literal',')'): level-=1
+                if level==0 and index<len(values)-1:
+                    return True
+            return False
+        return True
+    return node.kind=='scripts'
+
+
+def fraction_text(node):
+    """Only compress genuinely atomic factors or explicit differential notation."""
+    a,b=(child.plain().strip() for child in node.children)
+    a,b=a.replace(' ',''),b.replace(' ','')
+    atom=lambda value: bool(re.fullmatch(r'(?:[0-9]+|[A-Za-zα-ωΑ-Ω])(?:[²³⁴⁵⁶⁷⁸⁹])?',value))
+    ordinary=bool(re.fullmatch(r'd[²³⁴⁵⁶⁷⁸⁹]?[A-Za-z]',a)) and bool(re.fullmatch(r'd[A-Za-z][²³⁴⁵⁶⁷⁸⁹]?',b))
+    partial=bool(re.fullmatch(r'∂[²³⁴⁵⁶⁷⁸⁹]?[A-Za-z]?',a)) and bool(re.fullmatch(r'∂[A-Za-z][²³⁴⁵⁶⁷⁸⁹]?',b))
+    if (atom(a) and atom(b)) or ordinary or partial:
+        return a+'/'+b
+    if re.fullmatch(r'∂[²³⁴⁵⁶⁷⁸⁹]?[A-Za-z]?',a) and re.fullmatch(r'(?:∂[A-Za-z][²³⁴⁵⁶⁷⁸⁹]?)+',b):
+        denominator=' '.join(re.findall(r'∂[A-Za-z][²³⁴⁵⁶⁷⁸⁹]?',b))
+        return a+'/('+denominator+')'
+    numerator=a if atom(a) else '('+a+')'
+    denominator=b if atom(b) else '('+b+')'
+    return numerator+'/'+denominator
+
+
 @dataclass
 class Node:
     kind: str
@@ -20,6 +62,9 @@ class Node:
         from scientific_text import SUPERSCRIPT, SUBSCRIPT
         if self.kind == 'row':
             return ''.join(child.plain() for child in self.children)
+        if self.kind=='fenced':
+            left,body,right=self.children
+            return left.plain()+body.plain()+right.plain()
         if self.kind in ('literal', 'text'):
             return self.value
         if self.kind == 'frac':
@@ -35,6 +80,8 @@ class Node:
         if self.kind == 'scripts':
             base, lower, upper = self.children
             text = base.plain()
+            if grouped_base(base):
+                text='('+text+')'
             if base.kind == 'literal' and base.value in {'∫','∬','∭','∮','∑','∏','lim'}:
                 bounds = lower.plain() if lower else ''
                 if upper:
@@ -65,6 +112,10 @@ class Node:
         esc = lambda value: html.escape(value, quote=True)
         if self.kind == 'row':
             return '<mrow>' + ''.join(child.mathml() for child in self.children) + '</mrow>'
+        if self.kind=='fenced':
+            left,body,right=self.children
+            fence=lambda value,form: '<mo fence="true" stretchy="true" symmetric="true" form="'+form+'">'+esc(value)+'</mo>' if value else ''
+            return '<mrow>'+fence(left.value,'prefix')+body.mathml()+fence(right.value,'postfix')+'</mrow>'
         if self.kind in ('literal','text'):
             value = self.value
             if not value:
@@ -90,7 +141,10 @@ class Node:
             base, lower, upper = self.children
             limit = base.kind == 'literal' and base.value in {'∑','∏','lim'}
             tag = ('munderover' if limit else 'msubsup') if lower and upper else (('munder' if limit else 'msub') if lower else ('mover' if limit else 'msup'))
-            return '<' + tag + '>' + base.mathml() + (lower.mathml() if lower else '') + (upper.mathml() if upper else '') + '</' + tag + '>'
+            base_html=base.mathml()
+            if grouped_base(base):
+                base_html='<mrow><mo>(</mo>'+base_html+'<mo>)</mo></mrow>'
+            return '<' + tag + '>' + base_html + (lower.mathml() if lower else '') + (upper.mathml() if upper else '') + '</' + tag + '>'
         if self.kind in ('matrix','det','normmatrix','cases'):
             table = '<mtable>' + ''.join('<mtr>' + ''.join('<mtd>' + cell.mathml() + '</mtd>' for cell in row) + '</mtr>' for row in self.children) + '</mtable>'
             if self.kind in ('det','normmatrix'):
@@ -116,10 +170,7 @@ def teaching(node):
     if node.kind=='row':
         parts=[child for child in node.children if not (child.kind=='literal' and not child.value.strip())]
         if len(parts)==1 and parts[0].kind=='frac':
-            a,b=(child.plain().strip() for child in parts[0].children)
-            compact=lambda value: value.replace(' ','')
-            if all(re.fullmatch(r'[\w∂′²³⁴⁵⁶⁷⁸⁹]+',compact(value)) for value in (a,b)):
-                return compact(a)+'/'+compact(b)
+            return fraction_text(parts[0])
         out=[]
         for index,child in enumerate(node.children):
             previous=[value for value in node.children[:index] if not (value.kind=='literal' and not value.value.strip())]
@@ -149,8 +200,10 @@ def teaching(node):
 
 
 class Parser:
-    def __init__(self, source):
+    def __init__(self, source, offset=0, edits=None):
         self.source, self.pos = source, 0
+        self.offset=offset
+        self.edits=[] if edits is None else edits
         self.depth = 0
 
     def whitespace(self):
@@ -177,8 +230,10 @@ class Parser:
         raise MathSyntax('unclosed argument')
 
     def group(self):
+        self.whitespace()
+        start=self.pos
         source = self.raw_group()
-        return parse(source)
+        return Parser(source,self.offset+start+1,self.edits).sequence()
 
     def argument(self):
         self.whitespace()
@@ -262,8 +317,11 @@ class Parser:
             self.whitespace()
             if self.pos < len(self.source) and self.source[self.pos]=='.':
                 self.pos+=1
-                return Node('literal','')
-            return self.atom()
+                return Node(command,'')
+            delimiter=self.atom()
+            if delimiter.kind!='literal' or delimiter.value not in '()[]{}|‖⟨⟩':
+                raise MathSyntax('unsupported delimiter')
+            return Node(command,delimiter.value)
         if command in ('text','operatorname'):
             raw = self.raw_group()
             if '\\' in raw:
@@ -293,7 +351,9 @@ class Parser:
     def sequence(self, stops=()):
         values=[]
         while self.pos<len(self.source) and not any(self.source.startswith(stop,self.pos) for stop in stops):
+            base_start=self.pos
             base=self.atom()
+            base_end=self.pos
             lower=upper=None
             # TeX ignores spaces before scripts. Do not consume prose spaces
             # unless a script follows, to retain readable differential spacing.
@@ -315,7 +375,41 @@ class Parser:
                 else:
                     self.pos=saved
                     break
+            if (lower is not None or upper is not None) and grouped_base(base) and self.source[base_start:base_end].startswith('{') and self.source[base_end-1:base_end]=='}':
+                # Insert visible fences only inside this exact original group.
+                # Never reserialize neighboring derivatives/operators/bounds.
+                self.edits.extend([(self.offset+base_start+1,'('),(self.offset+base_end-1,')')])
             values.append(Node('scripts',children=(base,lower,upper)) if lower is not None or upper is not None else base)
+        # Keep an evaluation fence and its bounds attached to the entire body,
+        # not to a bare vertical-bar glyph. Explicit parentheses are preserved.
+        stack=[]
+        index=0
+        while index<len(values):
+            value=values[index]
+            closing=value.children[0] if value.kind=='scripts' else value
+            if value.kind=='left':
+                stack.append(index)
+            elif closing.kind=='right':
+                if not stack:
+                    raise MathSyntax('unmatched right delimiter')
+                start=stack.pop()
+                opening=values[start]
+                body=Node('row',children=tuple(values[start+1:index]))
+                body_parts=parts(body)
+                if opening.value=='|' and closing.value=='|' and len(body_parts)==1 and body_parts[0].kind=='matrix' and body_parts[0].value=='matrix':
+                    matrix=body_parts[0]
+                    if len(matrix.children)!=len(matrix.children[0]):
+                        raise MathSyntax('determinant must be square')
+                    fenced=Node('det','vmatrix',matrix.children)
+                else:
+                    fenced=Node('fenced',children=(Node('literal',opening.value),body,Node('literal',closing.value)))
+                if value.kind=='scripts':
+                    fenced=Node('scripts',children=(fenced,value.children[1],value.children[2]))
+                values[start:index+1]=[fenced]
+                index=start
+            index+=1
+        if stack:
+            raise MathSyntax('unmatched left delimiter')
         # Recognize fenced matrix determinants anywhere in a longer equation.
         index=0
         while index<len(values):
@@ -334,10 +428,10 @@ class Parser:
         return Node('row',children=tuple(values))
 
 
-def parse(source):
+def parse(source, edits=None):
     if len(source)>20000:
         raise MathSyntax('formula exceeds display size limit')
-    parser=Parser(source)
+    parser=Parser(source,edits=edits)
     try:
         return parser.sequence()
     except RecursionError:

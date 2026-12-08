@@ -164,7 +164,7 @@
     {
       "id": "render_rules",
       "level": "error",
-      "desc": "对话输出约定齐全：output-contract.md 写清 CommonMark 不解析 LaTeX、Unicode 与代码块，且对话小节正文无裸 $；render.md 与 SKILL.md 同步"
+      "desc": "对话输出按客户端能力选择：支持数学或用户指定时 math-chat 默认 LaTeX，旧 chat 保持纯文本，source 明确保留；output-contract/render/SKILL 同步"
     },
     {
       "id": "export_and_backlinks",

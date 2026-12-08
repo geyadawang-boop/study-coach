@@ -1574,12 +1574,12 @@ def check_privacy(root: Path) -> list[dict]:
 
 
 def check_render_rules(root: Path) -> list[dict]:
-    """聊天窗按 CommonMark 渲染，不解析 LaTeX；三份文件必须写清这一点。"""
+    """Guides must expose native math, plain compatibility and explicit source."""
     out: list[dict] = []
     expectations = [
-        ("references/output-contract.md", ("## 对话输出", "CommonMark", "不解析", "Unicode", "代码块")),
-        ("subjects/calculus/render.md", ("对话回复", "CommonMark", "Unicode")),
-        ("SKILL.md", ("对话公式用 Unicode", "CommonMark")),
+        ("references/output-contract.md", ("## 对话输出", "math-chat", "--target chat", "--source")),
+        ("subjects/calculus/render.md", ("对话回复", "math-chat", "--target chat", "--source")),
+        ("SKILL.md", ("LaTeX 优先", "math-chat", "--target chat", "--source")),
     ]
     for rel, needles in expectations:
         path = root / rel
@@ -1590,24 +1590,6 @@ def check_render_rules(root: Path) -> list[dict]:
         for needle in needles:
             if needle not in text:
                 out.append(finding("error", f"{rel} 缺渲染规则「{needle}」"))
-
-    contract = root / "references/output-contract.md"
-    if not contract.is_file():
-        return out
-    text = contract.read_text(encoding="utf-8", errors="replace")
-    start = text.find("## 对话输出")
-    end = text.find("\n## ", start + 1) if start >= 0 else -1
-    section = text[start:end if end > 0 else len(text)] if start >= 0 else ""
-    if not section:
-        return out
-    prose = re.sub(r"(?ms)^```.*?^```", "", section)
-    prose = re.sub(r"(?m)^[ \t]{4}.*$", "", prose)
-    prose = re.sub(r"`[^`\n]*`", "", prose)
-    if "$" in prose:
-        out.append(finding(
-            "error",
-            "output-contract.md 的「对话输出」正文仍有裸 $：对话用 Unicode，LaTeX 只放代码块",
-        ))
     return out
 
 

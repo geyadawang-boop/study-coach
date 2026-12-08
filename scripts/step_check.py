@@ -120,6 +120,9 @@ def step_verdict(expr_a, expr_b, var, limit_at: str | None) -> tuple[str, str]:
             return "FAIL", f"{var}→{point} 时差极限为 {limits}（有限点依次为左、右）"
         return "UNKNOWN", f"{var}→{point} 时无法确认差极限为 0：{limits}"
 
+    if diff.is_number and diff.is_finite is True and diff.is_zero is False:
+        return "FAIL", f"有限常数差为 {diff}，可证明不为 0"
+
     if all_zero is False:
         return "FAIL", f"数值反例：{evidence}"
     return "UNKNOWN", f"符号未化简为 0；{evidence}"
@@ -135,7 +138,8 @@ def verify(
     if len(steps) < 2 and expect is None:
         raise ValueError("至少需要两步才能验算等式链；只有一步时请用 --expect 核对最终答案")
     exprs = [parse_expr(item, latex) for item in steps]
-    var = pick_symbol(exprs, var_name)
+    expected = parse_expr(expect, latex) if expect is not None else None
+    var = pick_symbol(exprs + ([expected] if expected is not None else []), var_name)
     results = []
     for index in range(len(exprs) - 1):
         verdict, evidence = step_verdict(exprs[index], exprs[index + 1], var, limit_at)
@@ -144,7 +148,7 @@ def verify(
         )
 
     if expect is not None and exprs:
-        verdict, evidence = step_verdict(exprs[-1], parse_expr(expect, latex), var, limit_at)
+        verdict, evidence = step_verdict(exprs[-1], expected, var, limit_at)
         results.append({"pair": "final=expect", "verdict": verdict, "evidence": evidence})
 
     if any(item["verdict"] == "FAIL" for item in results):

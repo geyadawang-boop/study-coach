@@ -3,6 +3,7 @@
   "updated": "2026-11-12",
   "note": "能力契约：每项能力的输入、输出、失败态与入口。entry/reference 指向的文件必须存在，由 run_checks.py 的 capabilities 检查强制。",
   "capabilities": [
+    {"id": "math-chat", "name": "LaTeX优先数学聊天", "entry": "scripts/scientific_text.py", "reference": "references/scientific-display.md", "inputs": ["--target math-chat 单独使用即LaTeX；--text/--input", "可选--delimiters dollar、--math-support plain/unknown、--mhchem、--source"], "outputs": ["真正行内/展示数学定界符与原生LaTeX，合法aligned/underbrace不经Unicode白名单剥离", "未知客户端或纯文本可兼容旧chat；无mhchem的常见化学可读"], "failure_modes": ["普通代码/金额不全局改写；source保留原样", "含糊化学保留原式并提示；不声称完整TeX校验"]},
     {"id": "scientific-display", "name": "科学记号分目标显示", "entry": "scripts/scientific_text.py", "reference": "references/scientific-display.md", "inputs": ["--text 或 --input；明确索要源码可 --source", "target chat/obsidian/anki/html；只解释显式公式，不猜裸文本"], "outputs": ["分目标可见教学式、离线原生MathML或单份原生MathJax", "warnings保留未知宏原式；源记录不改"], "failure_modes": ["代码/金额/裸Unicode不作全局转换", "未知或复杂记号保留完整源码，不声称完整TeX解释器"]},
     {
       "id": "source-ledger",

@@ -166,6 +166,101 @@ class ScientificDisplayTests(unittest.TestCase):
         self.assertNotIn('science-fallback',html_text(r'$\frac13$',mathjax=True))
         self.assertEqual(html_text(r'$\frac13$',mathjax=True).count(r'\('),1)
 
+    def test_latex_priority_math_chat_cli(self):
+        from scientific_text import render_chat
+        source=r'内联 $\frac{1}{x}$；展示 $$\begin{aligned}a&=b\\c&=d\end{aligned}$$；$\underbrace{a+b}_{n\text{ terms}}$'
+        proc=subprocess.run([sys.executable,str(ROOT/'scientific_text.py'),'--target','math-chat','--text',source,'--json'],capture_output=True,text=True,encoding='utf-8',env=ENV)
+        self.assertEqual(proc.returncode,0,proc.stderr)
+        result=json.loads(proc.stdout)
+        self.assertFalse(result['warnings'])
+        self.assertIn(r'\(\frac{1}{x}\)',result['text'])
+        self.assertIn('\\[\n'+r'\begin{aligned}',result['text'])
+        self.assertIn(r'\underbrace{a+b}_{n\text{ terms}}',result['text'])
+        self.assertNotIn('`',result['text'])
+        self.assertEqual(render_chat(result['text'])[0],result['text'])
+        dollars,_=render_chat(source,delimiters='dollar')
+        self.assertIn(r'$\frac{1}{x}$',dollars)
+        self.assertIn('$$\n'+r'\begin{aligned}',dollars)
+        adjacent=render_chat('Given $$x^2$$ done.',delimiters='dollar')[0]
+        self.assertEqual(adjacent,'Given \n\n$$\nx^2\n$$\n\n done.')
+        self.assertEqual(render_chat(adjacent,delimiters='dollar')[0],adjacent)
+        plain,warnings=render_chat(r'$\frac13$','plain')
+        self.assertEqual(plain,'1/3')
+        self.assertFalse(warnings)
+        unknown,warnings=render_chat(r'$\frac13$','unknown')
+        self.assertEqual(unknown,'1/3')
+        self.assertTrue(warnings)
+        protected='cost $5 and $10; `print("$x^2$")`\n```python\nprint("$x$")\n```'
+        self.assertEqual(render_chat(protected)[0],protected)
+        self.assertIn(r'\(\underbrace',render_chat(r'`$\underbrace{x}_{n}$`')[0])
+        original=r'`$\frac{1}{x}$`'
+        proc=subprocess.run([sys.executable,str(ROOT/'scientific_text.py'),'--target','math-chat','--source','--text',original,'--json'],capture_output=True,text=True,encoding='utf-8',env=ENV)
+        self.assertEqual(json.loads(proc.stdout)['text'],original)
+
+    def test_latex_chat_without_chemistry_extension(self):
+        from scientific_text import render_chat
+        for source,expected in [(r'\ce{H2O}','H₂O'),(r'\ce{SO4^2-}','SO₄²⁻'),(r'\ce{NH4+}','NH₄⁺'),(r'\ce{CuSO4.5H2O}','CuSO₄·5H₂O')]:
+            result,warnings=render_chat('$'+source+'$')
+            self.assertFalse(warnings)
+            self.assertNotIn(r'\ce{',result)
+            self.assertIn(r'\text{'+expected+'}',result)
+        raw=r'$\ce{[Cu(NH3)4]^2+}$'
+        self.assertIn(r'\ce{[Cu(NH3)4]^2+}',render_chat(raw,mhchem=True)[0])
+        self.assertNotIn(r'\ce{',render_chat(raw)[0])
+
+    def test_scope_preserved_across_native_and_offline_outputs(self):
+        import xml.etree.ElementTree as ET
+        from scientific_text import normalized_math_source,render_chat
+        from math_display import mathml
+        ns={'m':'http://www.w3.org/1998/Math/MathML'}
+        cases=[(r'{a+b}^2','(a+b)²'),(r'{x^2}^3','(x²)³'),(r'{a+b}_n','(a+b)ₙ'),
+               (r'x^{2^3}','x^(2³)'),(r'1/\frac{x}{y}','1/((x)/(y))'),
+               (r'a\frac{x}{y}','a((x)/(y))'),(r'\frac{1}{xy}','1/(xy)'),
+               (r'\frac{a}{bc}','a/(bc)'),(r'\frac{\partial^2f}{\partial x\partial y}','∂²f/(∂x ∂y)')]
+        for source,expected in cases:
+            result,warnings=adapt('$'+source+'$')
+            self.assertFalse(warnings)
+            self.assertEqual(result.replace('\\_','_'),expected)
+        source=r"{a+b}^2+f'(x)+\int\limits_0^1 x\,dx+\operatorname{Var}(X)"
+        expected=source.replace('{a+b}','{(a+b)}')
+        self.assertEqual(normalized_math_source(source),expected)
+        self.assertIn(expected,render_chat('$'+source+'$')[0])
+        self.assertIn(expected,adapt('$'+source+'$','obsidian')[0])
+        self.assertIn(expected,html_text('$'+source+'$',mathjax=True))
+        self.assertEqual(normalized_math_source(expected),expected)
+        authored=r'{(a+b)}^2'
+        self.assertEqual(normalized_math_source(authored),authored)
+        tree=ET.fromstring(mathml(r'{a+b}^2'))
+        base=tree.find('.//m:msup',ns)[0]
+        self.assertEqual(''.join(base.itertext()),'(a+b)')
+        nested=ET.fromstring(mathml(r'\frac{1}{\frac{x}{y}}'))
+        self.assertEqual(len(nested.findall('.//m:mfrac',ns)),2)
+        evaluated=ET.fromstring(mathml(r'\left.\frac{x^3}{3}\right|_0^1'))
+        base=evaluated.find('.//m:msubsup',ns)[0]
+        self.assertIsNotNone(base.find('.//m:mfrac',ns))
+        self.assertIn('|',''.join(base.itertext()))
+
+    def test_phase_ions_hydrate_and_norm_table_exports(self):
+        from scientific_text import render_chat
+        for source,expected in [(r'\ce{Na+(aq) + Cl-(aq) -> NaCl(aq)}','Na⁺(aq) + Cl⁻(aq) → NaCl(aq)'),
+                                (r'\ce{NH4+}','NH₄⁺'),(r'\ce{[Cu(NH3)4]^2+}','[Cu(NH₃)₄]²⁺'),
+                                (r'\ce{CuSO4.5H2O}','CuSO₄·5H₂O'),(r'\ce{0.5H2O}','0.5H₂O'),(r'\ce{1.5CuSO4}','1.5CuSO₄')]:
+            self.assertEqual(readable_math(source),(expected,None))
+        raw=r'\ce{[Cu(NH3)4]2+}'
+        visible,warning=readable_math(raw)
+        self.assertEqual(visible,raw)
+        self.assertTrue(warning)
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/'questions.jsonl'
+            row={'paper':'P','no':'1','type':'计算','points':10,'conf':1,'concepts':[r'$\|x\|$'],
+                 'textbook_ref':r'$\Vert x\Vert$','difficulty':'易','solution_skeleton':['计算']}
+            path.write_text(json.dumps(row),encoding='utf-8')
+            for script in ('paper_report.py','mock_paper.py'):
+                proc=subprocess.run([sys.executable,str(ROOT/script),str(path)],capture_output=True,text=True,encoding='utf-8',env=ENV)
+                self.assertEqual(proc.returncode,0,proc.stdout+proc.stderr)
+                self.assertIn(r'\Vert',proc.stdout)
+                self.assertNotIn(r'$\|x\|$',proc.stdout)
+
     def test_actual_old_fixture_migration(self):
         import export_cards
         card = {'id':'CARD-0009','title':'旧卡测试','type':'定理',

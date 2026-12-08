@@ -30,14 +30,21 @@ SUBSCRIPT = str.maketrans('0123456789+-=()aehijklmnoprstuvx', '₀₁₂₃₄�
 
 def chemistry_text(raw):
     # Only explicit mhchem context is interpreted; no global digit rewriting.
-    if re.search(r'[A-Za-z]\d+[+-](?:$|\s)', raw):
-        raise Unsupported('ambiguous chemistry charge; use explicit ^ charge')
+    if re.search(r'(?<![A-Za-z])[A-Z][a-z]?\d+[+-](?=(?:\((?:aq|s|l|g)\))?(?:$|\s))', raw):
+        raise Unsupported('ambiguous single-element charge; use explicit ^ charge')
+    if re.search(r'\]\d+[+-](?=(?:\((?:aq|s|l|g)\))?(?:$|\s))',raw):
+        raise Unsupported('complex ion charge needs explicit ^ charge after ]')
+    # A dot before an integer water-of-crystallization term is an adduct
+    # separator only after a chemical formula, never in 0.5H2O coefficients.
+    hydrate=re.search(r'\.(?=[1-9][0-9]*H2O(?=\s|$|[+]))',raw)
+    if hydrate and re.search(r'[A-Z]',raw[:hydrate.start()]):
+        raw=raw[:hydrate.start()]+'·'+raw[hydrate.end():]
     text = re.sub(r'\^(?:\{([0-9+-]+)\}|([0-9]*[+-]+|[0-9]+))',
                   lambda m: (m.group(1) or m.group(2)).translate(SUPERSCRIPT), raw)
     text = re.sub(r'_(?:\{([0-9]+)\}|([0-9]+))',
                   lambda m: (m.group(1) or m.group(2)).translate(SUBSCRIPT), text)
     text = re.sub(r'(?<=[A-Za-z)])\d+', lambda m: m.group().translate(SUBSCRIPT), text)
-    text = re.sub(r'(?<=[A-Za-z])[+-](?=$|\s)', lambda m: m.group().translate(SUPERSCRIPT), text)
+    text = re.sub(r'(?<=[A-Za-z₀-₉)])[+-](?=(?:\((?:aq|s|l|g)\))?(?:$|\s))', lambda m: m.group().translate(SUPERSCRIPT), text)
     return text.replace('<=>', '⇌').replace('<->', '↔').replace('->', '→').replace('<-', '←')
 
 class Unsupported(ValueError):
@@ -178,8 +185,22 @@ def chat_formula(source):
     return re.sub(r'([\\`*_])', r'\\\1', visible)
 
 
+def normalized_math_source(source):
+    from math_display import parse, MathSyntax
+    edits=[]
+    try:
+        parse(source,edits)
+    except MathSyntax:
+        return source
+    for index,text in sorted(set(edits),reverse=True):
+        source=source[:index]+text+source[index:]
+    return source
+
+
 def adapt(text, target='chat'):
     """Return display text plus warnings; unknown formula source stays visible."""
+    if target=='math-chat':
+        return render_chat(text)
     out, warnings = [], []
     for kind, value, block in segments(str(text)):
         if kind != 'math':
@@ -198,6 +219,7 @@ def adapt(text, target='chat'):
             warnings.append(warning)
         # mhchem is optional in MathJax hosts. Its readable fallback is portable.
         native = native_math(value)
+        value = normalized_math_source(value)
         value = value.replace('\\|', r'\Vert ')
         if target == 'obsidian' and native:
             out.append(('$$\n' + value + '\n$$') if block else '$' + value + '$')
@@ -207,6 +229,105 @@ def adapt(text, target='chat'):
             out.append(chat_formula(value) if target=='chat' and warning is None else (re.sub(r'([\\`*_])', r'\\\1', plain) if target in ('chat','obsidian') else plain))
     return ''.join(out), warnings
 
+
+
+def portable_chemistry(source, mhchem=False):
+    """Replace only balanced ce commands; unrelated native TeX stays literal."""
+    if mhchem:
+        return source, []
+    out=[]
+    warnings=[]
+    index=0
+    while index<len(source):
+        if source.startswith(r'\ce',index) and not escaped(source,index):
+            command=re.match(r'\\ce(?![A-Za-z])\s*\{',source[index:])
+            if command:
+                start=index+command.end()
+                end=start
+                depth=1
+                while end<len(source) and depth:
+                    if not escaped(source,end):
+                        depth+=(source[end]=='{')-(source[end]=='}')
+                    end+=1
+                if depth:
+                    return None, ['unclosed chemistry command; original source retained']
+                raw=source[start:end-1]
+                try:
+                    if '\\' in raw:
+                        raise Unsupported('complex chemistry macro needs mhchem')
+                    visible=chemistry_text(raw)
+                except Unsupported as exc:
+                    return None, [str(exc)]
+                visible=re.sub(r'([{}%$#&_])',r'\\\1',visible)
+                out.append(r'\text{'+visible+'}')
+                index=end
+                continue
+        out.append(source[index])
+        index+=1
+    return ''.join(out),warnings
+
+
+def render_chat(text, math_support='latex', delimiters='bracket', mhchem=False):
+    """Capability-driven teaching output; old target=chat remains plain text.
+
+    latex means the client is known to render the selected delimiter family,
+    or the user explicitly requested it. Unknown never silently asserts support.
+    """
+    if math_support not in ('latex','plain','unknown'):
+        raise ValueError('math_support must be latex, plain or unknown')
+    if delimiters not in ('bracket','dollar'):
+        raise ValueError('delimiters must be bracket or dollar')
+    if math_support!='latex':
+        result,warnings=adapt(text,'chat')
+        if math_support=='unknown':
+            warnings.insert(0,'客户端数学能力未知，本次使用可读文本；支持原生数学或用户要求 LaTeX 时设置 --math-support latex，已知纯文本时设置 plain。')
+        return result,warnings
+    out=[]
+    warnings=[]
+    pending_break=False
+
+    def put(value):
+        nonlocal pending_break
+        if pending_break:
+            leading=len(value)-len(value.lstrip('\n'))
+            out.append('\n'*max(0,2-leading))
+            pending_break=False
+        out.append(value)
+
+    def put_display(value):
+        nonlocal pending_break
+        current=''.join(out)
+        if current:
+            trailing=len(current)-len(current.rstrip('\n'))
+            out.append('\n'*max(0,2-trailing))
+        out.append(value)
+        pending_break=True
+
+    for kind,value,block in segments(str(text)):
+        if kind!='math':
+            # Correct a complete old teaching wrapper, not arbitrary programs.
+            if kind=='code' and '\n' not in value and value.startswith('`'):
+                inner=value.strip('`').strip()
+                pieces=list(segments(inner))
+                if len(pieces)==1 and pieces[0][0]=='math':
+                    result,notices=render_chat(inner,'latex',delimiters,mhchem)
+                    (put_display if pieces[0][2] else put)(result)
+                    warnings.extend(notices)
+                    continue
+            put(value)
+            continue
+        original=value
+        value=normalized_math_source(value)
+        value,notices=portable_chemistry(value,mhchem)
+        warnings.extend(notices)
+        if value is None:
+            put('公式需核对：'+re.sub(r'([\\`*_])',r'\\\1',original))
+            continue
+        if delimiters=='dollar':
+            (put_display if block else put)('$$\n'+value.strip()+'\n$$' if block else '$'+value+'$')
+        else:
+            (put_display if block else put)('\\[\n'+value.strip()+'\n\\]' if block else '\\('+value+'\\)')
+    return ''.join(out),warnings
 
 def html_text(text, mathjax=False):
     """One visible result: browser-native MathML offline, MathJax on Anki."""
@@ -227,7 +348,7 @@ def html_text(text, mathjax=False):
         plain, warning = readable_math(value)
         safe = html.escape(plain, quote=False).replace('\n', '<br>')
         if mathjax and native_math(value):
-            tex = ('\\[' if block else '\\(') + value.replace('\\|', r'\Vert ').replace('\n', ' ') + ('\\]' if block else '\\)')
+            tex = ('\\[' if block else '\\(') + normalized_math_source(value).replace('\\|', r'\Vert ').replace('\n', ' ') + ('\\]' if block else '\\)')
             out.append(html.escape(tex, quote=False))
         else:
             from math_display import mathml, MathSyntax
@@ -251,15 +372,26 @@ def main():
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument('--text')
     group.add_argument('--input', type=Path)
-    parser.add_argument('--target', choices=['chat', 'obsidian', 'anki', 'html'], default='chat')
+    parser.add_argument('--target', choices=['chat', 'math-chat', 'obsidian', 'anki', 'html'], default='chat')
+    parser.add_argument('--math-support', choices=['latex','plain','unknown'], default='latex', help='math-chat客户端能力；latex也表示用户明确要求LaTeX')
+    parser.add_argument('--delimiters', choices=['bracket','dollar'], default='bracket', help='latex聊天约定的数学定界符族')
+    parser.add_argument('--mhchem', action='store_true', help='仅在已知客户端具备mhchem时保留ce命令')
     parser.add_argument('--json', action='store_true')
     parser.add_argument('--source', action='store_true', help='明确请求原始源码；不适配、不解除代码包装')
     args = parser.parse_args()
     source = args.text if args.text is not None else args.input.read_text(encoding='utf-8')
-    rendered, warnings = (source, []) if args.source else adapt(source, args.target)
+    if args.source:
+        rendered,warnings=source,[]
+    elif args.target=='math-chat':
+        rendered,warnings=render_chat(source,args.math_support,args.delimiters,args.mhchem)
+    else:
+        rendered,warnings=adapt(source,args.target)
     if not args.source and args.target in ('anki', 'html'):
         rendered = html_text(source, mathjax=args.target == 'anki')
     print(json.dumps({'text': rendered, 'warnings': warnings}, ensure_ascii=False) if args.json else rendered)
+    if not args.json:
+        for warning in warnings:
+            print('warning: '+warning,file=sys.stderr)
     return 0
 
 if __name__ == '__main__':
