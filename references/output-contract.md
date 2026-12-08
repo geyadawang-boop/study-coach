@@ -1,19 +1,12 @@
 # 输出契约与渲染
 
-## 对话输出（按客户端能力）
+## 对话输出（所有默认情况 LaTeX 优先）
 
-用户明确要求 LaTeX，或客户端已知支持数学排版时，LaTeX 优先：公式直接放在真正的数学定界符中，不放入反引号或源码代码块。`scripts/scientific_text.py --target math-chat` 单独使用就是这一选择，默认保留行内/展示语义并输出圆括号/方括号数学定界符；客户端约定美元族时加 `--delimiters dollar`。展示公式的开闭定界符独占行，并与相邻正文分开。
+所有默认/自动出口均 LaTeX 优先，包括普通聊天、纯文本、未知或不支持排版的客户端和学习者 Markdown；不因能力标签自动回退。`--target chat` 与 `--target math-chat` 默认均保留数学定界符，默认美元族 `$…$` / `$$`；展示定界符独占行。只有用户明确选择 Unicode 时使用 `--format unicode` 或 `--target unicode`；`--source` 精确保留原始输入。普通代码、金额与 records 不改。
 
-| 情况 | 正常入口与行为 |
-| --- | --- |
-| 支持数学排版，或用户指定 LaTeX | `--target math-chat`：原生 LaTeX，包括矩阵/行列式、微积分、嵌套分式、aligned、underbrace 等；不因纯文本转换器不认识某命令而删掉定界符 |
-| 已知纯文本客户端 | `--target chat`，或 `--target math-chat --math-support plain`：Unicode/保真的可读布局 |
-| 客户端能力未知且用户未指定 | 使用旧 `--target chat`；也可显式 `--math-support unknown` 得到可读输出与能力说明，不假定 CommonMark 会自动解析数学、不必阻塞追问 |
-| 明确索要源码 | `--source`：原始输入保持不变，包括代码包装与定界符 |
+客户端能力 `--math-support latex|plain|unknown|unsupported` 仅记录能力，不改变默认格式。显式协议需要括号族可选 `--delimiters bracket`；Anki 保留其 MathJax 协议，Obsidian 使用美元族，离线 HTML 使用原生 MathML。
 
-普通程序、围栏、金额和非公式文字保持原样。只有整段行内代码恰为显式教学公式时才解除旧的错误包装。无 mhchem 扩展时，明确的简单化学式转为可排版的标准文本数学命令，例如正体硫酸根；已知扩展可加 `--mhchem` 保留原化学命令。
-
-纯文本出口才采用 π、≤、∫₀¹、SO₄²⁻ 等可读写法；复杂矩阵/分段可用仅含可见符号的对齐布局。不要在支持数学排版的客户端把一串 TeX 或重复备用文本当成排版结果。完整能力、范围及示例见 [科学记号分目标展示](scientific-display.md)。
+无 mhchem 时，明确的简单化学式转为标准 TeX，例如 `$\mathrm{SO}_{4}^{2-}$`，不依赖 Unicode 上下标字体。复杂或含糊化学保留定界符、完整原式与 warnings；已知扩展可用 `--mhchem`。不要用反引号包装教学公式；普通程序代码保持原样。完整范围见 [科学记号分目标展示](scientific-display.md)。
 
 ## 讲解版
 
@@ -137,7 +130,7 @@ created: 2026-11-07
 
 三个出口的适配器、可读回退、化学/生物规范见 [科学记号分目标展示](scientific-display.md)。正常导出入口已接入；无需在原始 records 中手改公式。
 
-原生 LaTeX 既适用于支持数学的聊天客户端，也适用于笔记。具体定界符按客户端约定选择；只有纯文本出口才用 Unicode 回退。
+原生 LaTeX 既适用于支持数学的聊天客户端，也适用于笔记。具体定界符按客户端约定选择；只有用户明确选择时才用 Unicode。
 
 - 原生 LaTeX 保留有效的 `\left| ... \right|` 等围栏；表格中用兼容的 `\lvert` / `\Vert` 防止 Markdown 误拆列。
 - 支持数学排版时保留 `\mathbb{Z}` 等原生记号；纯文本缺字形时可写「整数集」，不要把黑板体语义静默改成普通粗体。

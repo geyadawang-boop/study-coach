@@ -33,7 +33,7 @@ import sys
 from pathlib import Path
 
 from export_cards import prompt_for, signal_text
-from scientific_text import html_text
+from scientific_text import html_text, display_warnings
 
 HEADERS = [
     "#separator:tab",
@@ -198,6 +198,7 @@ def main() -> int:
             if str(card.get("status", "")).lower() == "retired" and not args.all:
                 retired_skipped += 1
                 continue
+            warnings.extend(f"{card.get('id')}: {warning}" for warning in display_warnings(card))
             guid = str(card.get("id")) if mode == "legacy" else hashlib.sha256((identity["uuid"] + ":" + str(card.get("id"))).encode()).hexdigest()[:32]
             fields, thin = row_for(card, args.deck, args.notetype, guid)
             if thin:

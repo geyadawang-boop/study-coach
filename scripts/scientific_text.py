@@ -199,8 +199,10 @@ def normalized_math_source(source):
 
 def adapt(text, target='chat'):
     """Return display text plus warnings; unknown formula source stays visible."""
-    if target=='math-chat':
+    if target in ('chat','math-chat'):
         return render_chat(text)
+    if target=='obsidian':
+        return render_chat(text,delimiters='dollar')
     out, warnings = [], []
     for kind, value, block in segments(str(text)):
         if kind != 'math':
@@ -210,7 +212,7 @@ def adapt(text, target='chat'):
                 if len(parts)==1 and parts[0][0]=='math':
                     visible, problem=readable_math(parts[0][1])
                     if problem is None:
-                        out.append(chat_formula(parts[0][1]) if target=='chat' else adapt(inner,target)[0])
+                        out.append(chat_formula(parts[0][1]) if target=='unicode' else adapt(inner,target)[0])
                         continue
             out.append(value)
             continue
@@ -221,15 +223,64 @@ def adapt(text, target='chat'):
         native = native_math(value)
         value = normalized_math_source(value)
         value = value.replace('\\|', r'\Vert ')
-        if target == 'obsidian' and native:
-            out.append(('$$\n' + value + '\n$$') if block else '$' + value + '$')
-        elif target == 'anki' and native:
+        if target == 'anki' and native:
             out.append(('\\[' + value.replace('\n', ' ') + '\\]') if block else '\\(' + value + '\\)')
         else:
-            out.append(chat_formula(value) if target=='chat' and warning is None else (re.sub(r'([\\`*_])', r'\\\1', plain) if target in ('chat','obsidian') else plain))
+            out.append(chat_formula(value) if target=='unicode' and warning is None else (re.sub(r'([\\`*_])', r'\\\1', plain) if target=='unicode' else plain))
     return ''.join(out), warnings
 
 
+
+
+def chemistry_latex(raw):
+    """Portable standard TeX: no mhchem or Unicode script-font dependency."""
+    visible=chemistry_text(raw)
+    if any(ch in visible for ch in '^_{}\\'):
+        raise Unsupported('chemical form needs mhchem; original LaTeX retained')
+    sub={chr(value):chr(key) for key,value in SUBSCRIPT.items()}
+    sup={chr(value):chr(key) for key,value in SUPERSCRIPT.items()}
+    commands={'→':r'\rightarrow ', '←':r'\leftarrow ', '↔':r'\leftrightarrow ',
+              '⇌':r'\rightleftharpoons ', '·':r'\cdot ', '↑':r'\uparrow ', '↓':r'\downarrow '}
+    out=[]
+    index=0
+    has_base=False
+    while index<len(visible):
+        ch=visible[index]
+        if ch in sub or ch in sup:
+            alphabet=sub if ch in sub else sup
+            end=index
+            while end<len(visible) and visible[end] in alphabet:
+                end+=1
+            if not has_base:
+                out.append('{}')
+            out.append(('_' if alphabet is sub else '^')+'{'+''.join(alphabet[c] for c in visible[index:end])+'}')
+            has_base=True
+            index=end
+            continue
+        match=re.match(r'[A-Za-z]+',visible[index:])
+        if match:
+            out.append(r'\mathrm{'+match.group()+'}')
+            index+=len(match.group())
+            has_base=True
+            continue
+        match=re.match(r'[0-9]+(?:\.[0-9]+)?',visible[index:])
+        if match:
+            out.append(match.group())
+            index+=len(match.group())
+            has_base=True
+            continue
+        if ch.isspace():
+            out.append(r'\,')
+        elif ch in commands:
+            out.append(commands[ch])
+            has_base=False
+        elif ch in '()[]+-=.,':
+            out.append(ch)
+            has_base=ch in ')]'
+        else:
+            raise Unsupported('chemical symbol needs mhchem; original LaTeX retained')
+        index+=1
+    return ''.join(out)
 
 def portable_chemistry(source, mhchem=False):
     """Replace only balanced ce commands; unrelated native TeX stays literal."""
@@ -255,11 +306,10 @@ def portable_chemistry(source, mhchem=False):
                 try:
                     if '\\' in raw:
                         raise Unsupported('complex chemistry macro needs mhchem')
-                    visible=chemistry_text(raw)
+                    visible=chemistry_latex(raw)
                 except Unsupported as exc:
                     return None, [str(exc)]
-                visible=re.sub(r'([{}%$#&_])',r'\\\1',visible)
-                out.append(r'\text{'+visible+'}')
+                out.append(visible)
                 index=end
                 continue
         out.append(source[index])
@@ -267,21 +317,16 @@ def portable_chemistry(source, mhchem=False):
     return ''.join(out),warnings
 
 
-def render_chat(text, math_support='latex', delimiters='bracket', mhchem=False):
-    """Capability-driven teaching output; old target=chat remains plain text.
-
-    latex means the client is known to render the selected delimiter family,
-    or the user explicitly requested it. Unknown never silently asserts support.
-    """
-    if math_support not in ('latex','plain','unknown'):
-        raise ValueError('math_support must be latex, plain or unknown')
+def render_chat(text, math_support='latex', delimiters='dollar', mhchem=False, output_format='latex'):
+    """LaTeX by default in every client; Unicode requires explicit selection."""
+    if math_support not in ('latex','plain','unknown','unsupported'):
+        raise ValueError('math_support must be latex, plain, unknown or unsupported')
     if delimiters not in ('bracket','dollar'):
         raise ValueError('delimiters must be bracket or dollar')
-    if math_support!='latex':
-        result,warnings=adapt(text,'chat')
-        if math_support=='unknown':
-            warnings.insert(0,'客户端数学能力未知，本次使用可读文本；支持原生数学或用户要求 LaTeX 时设置 --math-support latex，已知纯文本时设置 plain。')
-        return result,warnings
+    if output_format not in ('latex','unicode'):
+        raise ValueError('output_format must be latex or unicode')
+    if output_format=='unicode':
+        return adapt(text,'unicode')
     out=[]
     warnings=[]
     pending_break=False
@@ -310,7 +355,7 @@ def render_chat(text, math_support='latex', delimiters='bracket', mhchem=False):
                 inner=value.strip('`').strip()
                 pieces=list(segments(inner))
                 if len(pieces)==1 and pieces[0][0]=='math':
-                    result,notices=render_chat(inner,'latex',delimiters,mhchem)
+                    result,notices=render_chat(inner,math_support,delimiters,mhchem,output_format)
                     (put_display if pieces[0][2] else put)(result)
                     warnings.extend(notices)
                     continue
@@ -321,9 +366,9 @@ def render_chat(text, math_support='latex', delimiters='bracket', mhchem=False):
         value,notices=portable_chemistry(value,mhchem)
         warnings.extend(notices)
         if value is None:
-            put('公式需核对：'+re.sub(r'([\\`*_])',r'\\\1',original))
-            continue
+            value=original
         if delimiters=='dollar':
+            value=value.replace('\\|',r'\Vert ')
             (put_display if block else put)('$$\n'+value.strip()+'\n$$' if block else '$'+value+'$')
         else:
             (put_display if block else put)('\\[\n'+value.strip()+'\n\\]' if block else '\\('+value+'\\)')
@@ -337,7 +382,7 @@ def html_text(text, mathjax=False):
             if kind=='code' and '\n' not in value and value.startswith('`'):
                 inner=value.strip('`').strip()
                 parts=list(segments(inner))
-                if len(parts)==1 and parts[0][0]=='math' and readable_math(parts[0][1])[1] is None:
+                if len(parts)==1 and parts[0][0]=='math':
                     out.append(html_text(inner,mathjax))
                     continue
             safe = html.escape(value, quote=False).replace('\n', '<br>')
@@ -347,19 +392,35 @@ def html_text(text, mathjax=False):
             continue
         plain, warning = readable_math(value)
         safe = html.escape(plain, quote=False).replace('\n', '<br>')
-        if mathjax and native_math(value):
-            tex = ('\\[' if block else '\\(') + normalized_math_source(value).replace('\\|', r'\Vert ').replace('\n', ' ') + ('\\]' if block else '\\)')
+        if mathjax:
+            body,notices=portable_chemistry(normalized_math_source(value))
+            body=value if body is None else body
+            tex = ('\\[' if block else '\\(') + body.replace('\\|', r'\Vert ').replace('\n', ' ') + ('\\]' if block else '\\)')
             out.append(html.escape(tex, quote=False))
         else:
             from math_display import mathml, MathSyntax
             try:
                 out.append(mathml(value, block))
             except MathSyntax:
-                out.append('<span class="science-fallback">' + safe + '</span>')
+                source=('$$\n'+value+'\n$$') if block else '$'+value+'$'
+                out.append('<span class="science-fallback" title="未转换为MathML；保留LaTeX">' + html.escape(source,quote=False).replace('\n','<br>') + '</span>')
     return ''.join(out)
 
 
+def display_warnings(value):
+    warnings=[]
+    if isinstance(value,str):
+        warnings.extend(render_chat(value)[1])
+    elif isinstance(value,dict):
+        for item in value.values(): warnings.extend(display_warnings(item))
+    elif isinstance(value,(list,tuple)):
+        for item in value: warnings.extend(display_warnings(item))
+    return list(dict.fromkeys(warnings))
+
+
 def table_cell(value):
+    # A Markdown table cannot contain display blocks; preserve TeX row separators.
+    value=re.sub(r'\$\$(.*?)\$\$',lambda m:'$\\displaystyle '+m.group(1).strip()+'$',str(value),flags=re.S)
     return str(value).replace('\\|', '|').replace('|', '\\|').replace('\r', ' ').replace('\n', ' ')
 
 
@@ -372,9 +433,10 @@ def main():
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument('--text')
     group.add_argument('--input', type=Path)
-    parser.add_argument('--target', choices=['chat', 'math-chat', 'obsidian', 'anki', 'html'], default='chat')
-    parser.add_argument('--math-support', choices=['latex','plain','unknown'], default='latex', help='math-chat客户端能力；latex也表示用户明确要求LaTeX')
-    parser.add_argument('--delimiters', choices=['bracket','dollar'], default='bracket', help='latex聊天约定的数学定界符族')
+    parser.add_argument('--target', choices=['chat', 'math-chat', 'unicode', 'obsidian', 'anki', 'html'], default='chat')
+    parser.add_argument('--math-support', choices=['latex','plain','unknown','unsupported'], default='latex', help='客户端能力信息；不改变默认LaTeX，Unicode须显式选择')
+    parser.add_argument('--delimiters', choices=['bracket','dollar'], default='dollar', help='latex聊天约定的数学定界符族')
+    parser.add_argument('--format', choices=['latex','unicode'], default='latex', help='默认LaTeX；明确请求Unicode时选择unicode')
     parser.add_argument('--mhchem', action='store_true', help='仅在已知客户端具备mhchem时保留ce命令')
     parser.add_argument('--json', action='store_true')
     parser.add_argument('--source', action='store_true', help='明确请求原始源码；不适配、不解除代码包装')
@@ -382,11 +444,15 @@ def main():
     source = args.text if args.text is not None else args.input.read_text(encoding='utf-8')
     if args.source:
         rendered,warnings=source,[]
-    elif args.target=='math-chat':
-        rendered,warnings=render_chat(source,args.math_support,args.delimiters,args.mhchem)
+    elif args.format=='unicode' or args.target=='unicode':
+        rendered,warnings=adapt(source,'unicode')
+        if args.target in ('html','anki'):
+            rendered=html.escape(rendered,quote=False).replace('\n','<br>')
+    elif args.target in ('chat','math-chat'):
+        rendered,warnings=render_chat(source,args.math_support,args.delimiters,args.mhchem,args.format)
     else:
         rendered,warnings=adapt(source,args.target)
-    if not args.source and args.target in ('anki', 'html'):
+    if not args.source and args.format!='unicode' and args.target in ('anki', 'html'):
         rendered = html_text(source, mathjax=args.target == 'anki')
     print(json.dumps({'text': rendered, 'warnings': warnings}, ensure_ascii=False) if args.json else rendered)
     if not args.json:

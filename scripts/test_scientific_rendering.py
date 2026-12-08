@@ -42,12 +42,12 @@ class ScientificDisplayTests(unittest.TestCase):
     def test_code_money_and_nonformula(self):
         source = r'cost $5 and $10; escaped \$x\$; `\(x^2\)`; ``$x$``' + '\n```tex\n$\\alpha$\n```\n    $x$\n'
         expected=source.replace(r'`\(x^2\)`','x²').replace('``$x$``','x')
-        self.assertEqual(adapt(source)[0], expected)
+        self.assertEqual(adapt(source, 'unicode')[0], expected)
         self.assertIn('<code>', html_text(r'`print(\"\(x^2\)\")`', mathjax=True))
 
     def test_targets_and_unknown_source(self):
         source = r'F $\frac{x}{2}$, \(\alpha\), $\ce{SO4^2-}$'
-        chat, warnings = adapt(source, 'chat')
+        chat, warnings = adapt(source, 'unicode')
         self.assertFalse(warnings)
         self.assertNotIn(r'\frac', chat)
         self.assertIn('SO₄²⁻', chat)
@@ -59,7 +59,7 @@ class ScientificDisplayTests(unittest.TestCase):
         self.assertNotIn('science-fallback', anki)
         self.assertNotIn(r'$\frac', anki)
         unknown = r'$\unknown{a+b}$'
-        result, warnings = adapt(unknown)
+        result, warnings = adapt(unknown, 'unicode')
         self.assertIn(r'\unknown{a+b}', result)
         self.assertTrue(warnings)
         matrix = r'$\begin{pmatrix}a&b\\c&d\end{pmatrix}$'
@@ -96,10 +96,10 @@ class ScientificDisplayTests(unittest.TestCase):
             note=next((kb/'notes/cards').glob('*.md')).read_text(encoding='utf-8')
             self.assertIn('second paragraph',note)
             self.assertIn('<br>',note)
-            self.assertIn('SO₄²⁻',note)
+            self.assertIn(r'\mathrm{SO}_{4}^{2-}',note)
             tsv=(kb/'views/anki-cards.tsv').read_text(encoding='utf-8')
             self.assertIn(r'\(\frac{x}{2}\)',tsv)
-            self.assertIn('SO₄²⁻',tsv)
+            self.assertIn(r'\mathrm{SO}_{4}^{2-}',tsv)
             errors=(kb/'views/易错点汇总.md').read_text(encoding='utf-8')
             line=next(line for line in errors.splitlines() if line.startswith('| ERR-'))
             self.assertIn(r'\|x\|',line)
@@ -129,7 +129,7 @@ class ScientificDisplayTests(unittest.TestCase):
             (r'\det A','det A')]
         for source, visible in examples:
             with self.subTest(source=source):
-                result,warnings=adapt('$'+source+'$','chat')
+                result,warnings=adapt('$'+source+'$','unicode')
                 self.assertFalse(warnings)
                 self.assertIn(visible,result)
                 self.assertNotIn('\\begin',result)
@@ -151,13 +151,13 @@ class ScientificDisplayTests(unittest.TestCase):
         underline=ET.fromstring(mathml(r'\underline{x}'))
         self.assertIsNotNone(underline.find('.//m:munder',ns))
         bad=r'\begin{vmatrix}1&2\\3\end{vmatrix}'
-        result,warnings=adapt('$'+bad+'$')
+        result,warnings=adapt('$'+bad+'$','unicode')
         self.assertTrue(warnings)
         self.assertIn('vmatrix',result)
 
     def test_visible_chat_and_explicit_source_mode(self):
-        self.assertEqual(adapt(r'`$\ce{SO4^2-}$`')[0],'SO₄²⁻')
-        self.assertEqual(adapt(r'$\mathrm{SO}_{4}^{2-}$')[0],'SO₄²⁻')
+        self.assertEqual(adapt(r'`$\ce{SO4^2-}$`','unicode')[0],'SO₄²⁻')
+        self.assertEqual(adapt(r'$\mathrm{SO}_{4}^{2-}$','unicode')[0],'SO₄²⁻')
         program='`print("$x^2$")`'
         self.assertEqual(adapt(program)[0],program)
         proc=subprocess.run([sys.executable,str(ROOT/'scientific_text.py'),'--text',r'`$\ce{SO4^2-}$`','--source','--json'],capture_output=True,text=True,encoding='utf-8',env=ENV)
@@ -165,6 +165,7 @@ class ScientificDisplayTests(unittest.TestCase):
         self.assertEqual(json.loads(proc.stdout)['text'],r'`$\ce{SO4^2-}$`')
         self.assertNotIn('science-fallback',html_text(r'$\frac13$',mathjax=True))
         self.assertEqual(html_text(r'$\frac13$',mathjax=True).count(r'\('),1)
+        self.assertEqual(html_text(r'`$\underbrace{x}_{n}$`',mathjax=True),r'\(\underbrace{x}_{n}\)')
 
     def test_latex_priority_math_chat_cli(self):
         from scientific_text import render_chat
@@ -173,8 +174,8 @@ class ScientificDisplayTests(unittest.TestCase):
         self.assertEqual(proc.returncode,0,proc.stderr)
         result=json.loads(proc.stdout)
         self.assertFalse(result['warnings'])
-        self.assertIn(r'\(\frac{1}{x}\)',result['text'])
-        self.assertIn('\\[\n'+r'\begin{aligned}',result['text'])
+        self.assertIn(r'$\frac{1}{x}$',result['text'])
+        self.assertIn('$$\n'+r'\begin{aligned}',result['text'])
         self.assertIn(r'\underbrace{a+b}_{n\text{ terms}}',result['text'])
         self.assertNotIn('`',result['text'])
         self.assertEqual(render_chat(result['text'])[0],result['text'])
@@ -184,15 +185,15 @@ class ScientificDisplayTests(unittest.TestCase):
         adjacent=render_chat('Given $$x^2$$ done.',delimiters='dollar')[0]
         self.assertEqual(adjacent,'Given \n\n$$\nx^2\n$$\n\n done.')
         self.assertEqual(render_chat(adjacent,delimiters='dollar')[0],adjacent)
-        plain,warnings=render_chat(r'$\frac13$','plain')
+        plain,warnings=render_chat(r'$\frac13$','plain',output_format='unicode')
         self.assertEqual(plain,'1/3')
         self.assertFalse(warnings)
         unknown,warnings=render_chat(r'$\frac13$','unknown')
-        self.assertEqual(unknown,'1/3')
-        self.assertTrue(warnings)
+        self.assertEqual(unknown,r'$\frac13$')
+        self.assertFalse(warnings)
         protected='cost $5 and $10; `print("$x^2$")`\n```python\nprint("$x$")\n```'
         self.assertEqual(render_chat(protected)[0],protected)
-        self.assertIn(r'\(\underbrace',render_chat(r'`$\underbrace{x}_{n}$`')[0])
+        self.assertIn(r'$\underbrace',render_chat(r'`$\underbrace{x}_{n}$`')[0])
         original=r'`$\frac{1}{x}$`'
         proc=subprocess.run([sys.executable,str(ROOT/'scientific_text.py'),'--target','math-chat','--source','--text',original,'--json'],capture_output=True,text=True,encoding='utf-8',env=ENV)
         self.assertEqual(json.loads(proc.stdout)['text'],original)
@@ -203,7 +204,8 @@ class ScientificDisplayTests(unittest.TestCase):
             result,warnings=render_chat('$'+source+'$')
             self.assertFalse(warnings)
             self.assertNotIn(r'\ce{',result)
-            self.assertIn(r'\text{'+expected+'}',result)
+            self.assertIn('\\mathrm{',result)
+            self.assertNotRegex(result,'[₀-₉⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]')
         raw=r'$\ce{[Cu(NH3)4]^2+}$'
         self.assertIn(r'\ce{[Cu(NH3)4]^2+}',render_chat(raw,mhchem=True)[0])
         self.assertNotIn(r'\ce{',render_chat(raw)[0])
@@ -218,7 +220,7 @@ class ScientificDisplayTests(unittest.TestCase):
                (r'a\frac{x}{y}','a((x)/(y))'),(r'\frac{1}{xy}','1/(xy)'),
                (r'\frac{a}{bc}','a/(bc)'),(r'\frac{\partial^2f}{\partial x\partial y}','∂²f/(∂x ∂y)')]
         for source,expected in cases:
-            result,warnings=adapt('$'+source+'$')
+            result,warnings=adapt('$'+source+'$','unicode')
             self.assertFalse(warnings)
             self.assertEqual(result.replace('\\_','_'),expected)
         source=r"{a+b}^2+f'(x)+\int\limits_0^1 x\,dx+\operatorname{Var}(X)"
@@ -274,13 +276,41 @@ class ScientificDisplayTests(unittest.TestCase):
             merged = export_cards.merge_note(old, fresh,
                 export_cards.build_note(card, '2026-12-01', legacy=True, raw=True),
                 export_cards.build_note(card, '2026-12-01', raw=True))
-            self.assertIn('SO₄²⁻', merged)
+            self.assertIn(r'\mathrm{SO}_{4}^{2-}', merged)
             self.assertIn('<!--SR:!2026-12-07,7,250-->', merged)
             self.assertIn('second paragraph', merged)
             self.assertIn('last step', merged)
             self.assertNotIn('\n\nsecond paragraph', merged)
             if 'managed' in name:
                 self.assertIn('手写内容', merged)
+
+    def test_universal_defaults_and_table_math(self):
+        from scientific_text import render_chat
+        from cheatsheet import table_md
+        source=r'$\frac13$ $\ce{SO4^2-}$'
+        expected=r'$\frac13$ $\mathrm{SO}_{4}^{2-}$'
+        self.assertEqual(adapt(source)[0],expected)
+        for capability in ('latex','plain','unknown','unsupported'):
+            self.assertEqual(render_chat(source,capability),(expected,[]))
+            proc=subprocess.run([sys.executable,str(ROOT/'scientific_text.py'),'--text',source,'--math-support',capability,'--json'],capture_output=True,text=True,encoding='utf-8',env=ENV)
+            self.assertEqual(json.loads(proc.stdout)['text'],expected)
+        self.assertEqual(render_chat(r'$\frac13$',delimiters='bracket')[0],r'\(\frac13\)')
+        for option in (['--format','unicode'],['--target','unicode']):
+            proc=subprocess.run([sys.executable,str(ROOT/'scientific_text.py'),'--text',r'$\frac13$','--json']+option,capture_output=True,text=True,encoding='utf-8',env=ENV)
+            self.assertEqual(json.loads(proc.stdout)['text'],'1/3')
+        raw=r'$\ce{[Cu(NH3)4]2+}$'
+        preserved,warnings=render_chat(raw)
+        self.assertEqual(preserved,raw)
+        self.assertTrue(warnings)
+        line=table_md(['A','B'],[[r'$$\begin{vmatrix}1&2\\3&4\end{vmatrix}$$',r'$\|x\|$']])[-1]
+        from paper_report import cell as report_cell
+        from mock_paper import cell as paper_cell
+        for cell in (report_cell,paper_cell):
+            self.assertIn(r'$\displaystyle \begin{vmatrix}',cell(r'$$\begin{vmatrix}1&2\\3&4\end{vmatrix}$$'))
+        self.assertNotIn('$$',line)
+        self.assertIn(r'$\displaystyle \begin{vmatrix}1&2\\3&4\end{vmatrix}$',line)
+        self.assertIn(r'$\Vert x\Vert $',line)
+        self.assertEqual(len(re.split(r'(?<!\\)\|',line))-2,2)
 
     def test_structure_map_preserves_symbols(self):
         import structure_map

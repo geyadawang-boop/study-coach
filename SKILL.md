@@ -97,7 +97,7 @@ description: "通用备考与学习教练，适用于任何有教材和考试的
 - **多解必须验算**：并列多解时，常规解法排第一且必须完整；每种替代解法都按 `subjects/<学科>/verification.md` 的方式逐条验证，并写清适用与失效条件。来源给 URL + 访问日期；没联网就说「未外部检索」，不把模型记忆说成外部资料。
 - **检索先跑脚本**：要外部解法时先跑 `scripts/web_search.py`（Brave → Yahoo → Bing，零 API Key，结果先过查询词相关性门），读 `status` 与 `providerAttempts`；只有 `status=ok` 才算检索成功，`degraded` 只能当线索并标注「结果偏少 / 未按域名过滤」，`error`（`challenge-detected` / `timeout` / `no-results` / `no-relevant-results`）一律按「未外部检索」降级，并写清失败原因。检索顺序是本地库 → 教材/真题 → B 站 → StackExchange → arXiv；StackExchange 必须先用英文关键词（中文题干用 `--fallback-query` 补英文），只用于验算与反例，不作考纲依据。
 - **开场先浓缩**：新会话先跑 `scripts/session_digest.py`（默认 ≤ 2000 字，只读 `progress.md` 与 `records/*.jsonl`，不读 `notes/`），再按摘要里的指针取单篇；不整库读入，也不靠上下文记忆状态。上下文只能抑制、不能回收，关键状态必须每讲落到 `progress.md`。
-- **LaTeX 优先，按客户端展示**：用户明确要求 LaTeX，或客户端已知支持数学排版时，直接使用真正的数学定界符，不把教学公式放入反引号。正常入口 `scripts/scientific_text.py --target math-chat` 默认输出 LaTeX；无需先配置多个选项。客户端只识别美元定界符时加 `--delimiters dollar`。已知纯文本或能力未知且用户未指定 LaTeX 时用旧 `--target chat`；需要显式记录未知能力可用 `--math-support unknown`，不把所有聊天窗假定为同一种渲染器。明确索要原始源码才用 `--source`；普通代码、金额和 records 不改。细节见 `references/scientific-display.md`。
+- **LaTeX 优先**：所有默认/自动出口均 LaTeX 优先，包括普通聊天、纯文本、未知或不支持排版的客户端和学习者 Markdown；不因能力标签自动回退。`--target chat` 与 `--target math-chat` 默认均保留数学定界符，默认美元族 `$…$` / `$$`；展示定界符独占行。只有用户明确选择 Unicode 时使用 `--format unicode` 或 `--target unicode`；`--source` 精确保留原始输入。普通代码、金额与 records 不改。
 - **引用可回指**：引用必须落到 `DOC#页码` 或 URL；指不到就删，不引用没打开过的资料。
 - **纠错回流**：用户指出讲错时，按"改笔记 → 新建卡片并 supersede → 补同考点题 → 记 AI 易错模式"四步处理，不静默改口。
 - **本地优先**：教材、真题、手写作业不外传；外部检索只发必要片段，不整页上传。
@@ -195,7 +195,7 @@ description: "通用备考与学习教练，适用于任何有教材和考试的
 - 用户能在无提示下独立完成同型题，而不是看懂解答。
 - 讲题稿按七段、追问稿按三层写；`explain_lint.py --subject <学科>` 对样例 PASS，缺段、缺视角或验证表不符合学科策略退出 1。
 - 多解稿有常规解法 + 至少 1 种替代解法 + 对比表 + 验算 + 来源；`explain_lint.py --level multi --subject <学科>` 对样例 PASS，缺来源或缺验算退出 1。
-- 用户要求 LaTeX 或客户端支持数学排版时优先 `--target math-chat`，直接给带数学定界符的公式；只有纯文本出口用兼容 Unicode/符号布局。不要用反引号包装教学公式；源码只在明确索要时给，普通程序代码保持原样。
+- 所有默认/自动出口均 LaTeX 优先，包括普通聊天、纯文本、未知或不支持排版的客户端和学习者 Markdown；不因能力标签自动回退。`--target chat` 与 `--target math-chat` 默认均保留数学定界符，默认美元族 `$…$` / `$$`；展示定界符独占行。只有用户明确选择 Unicode 时使用 `--format unicode` 或 `--target unicode`；`--source` 精确保留原始输入。普通代码、金额与 records 不改。
 - 每个结论有按学科包执行的验证记录（见 `subjects/<学科>/verification.md`），或明确标 `[未验]`。
 - 引用能回指 `DOC#页码` 或 URL，指不到的不留在成稿里。
 - 知识库卡片可检索，最近 7 天的追问都有归类和处置。
