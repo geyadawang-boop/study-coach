@@ -175,6 +175,16 @@ class IntegrationTests(unittest.TestCase):
             result = self.run_cli('step_check.py', '--steps', expr, target, '--var', 'x', '--limit-at=' + point, '--json', code=code)
             self.assertEqual(result['steps'][0]['verdict'], verdict)
 
+    def test_constant_verification_and_expected_symbols(self):
+        if not importlib.util.find_spec('sympy'):
+            self.skipTest('SymPy optional dependency not installed')
+        for steps,code,summary in [(['2+2','5'],2,'FAIL'),(['sqrt(2)','1'],2,'FAIL'),(['nan','0'],1,'UNKNOWN'),(['oo','oo'],1,'UNKNOWN')]:
+            result=self.run_cli('step_check.py','--steps',*steps,'--json',code=code)
+            self.assertEqual(result['summary'],summary)
+        result=self.run_cli('step_check.py','--steps','2','--expect','2+x','--json',code=2)
+        self.assertEqual(result['var'],'x')
+        self.assertEqual(result['summary'],'FAIL')
+
     def test_paper_points_and_markdown(self):
         path = self.base / 'questions.jsonl'
         row = {'paper': 'P', 'no': '1', 'type': '计算', 'points': 10, 'conf': 1, 'concepts': ['A', 'A', 'B'], 'difficulty': '易', 'solution_skeleton': ['计算']}

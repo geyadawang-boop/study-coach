@@ -163,9 +163,9 @@ pip install sympy           # 步骤等价与特殊值验算
 仓库带 `package.json` 与零依赖安装器，只做本地 / Release 分发，不发布 npm registry：
 
 ```bash
-npm pack                                    # 产出 study-coach-5.7.4.tgz
-npx ./study-coach-5.7.4.tgz install --dest ~/.trae-cn/skills/study-coach
-npx ./study-coach-5.7.4.tgz doctor --dest ~/.trae-cn/skills/study-coach
+npm pack                                    # 产出 study-coach-5.7.5.tgz
+npx ./study-coach-5.7.5.tgz install --dest ~/.trae-cn/skills/study-coach
+npx ./study-coach-5.7.5.tgz doctor --dest ~/.trae-cn/skills/study-coach
 ```
 
 `install` 只覆盖同名文件，不删除目标目录里的任何内容；目标已有 `SKILL.md` 时要加 `--force`。`doctor` 会调用 Python 跑 39 项验收，所以 Python 3.11+（推荐 3.12 / 3.13）是硬要求，低于 3.11 会直接给出提示并以 2 退出，npm 只负责搬文件。
@@ -300,7 +300,7 @@ python scripts/route.py --eval evals/routing.jsonl
 - **引用可回指**：`DOC-0001#p58` 或 URL；指不到就删。
 - **本地优先**：教材、真题、作业不外传；外部检索只发必要片段。
 - **三态声明**：每次改动明确说「已应用 / 部分应用 / 需手工」。
-- **公式双轨**：聊天窗用 Unicode（π、≤、x²、分段代码块），`notes/*.md` 才用 LaTeX。
+- **LaTeX 优先、按客户端选择**：用户要求 LaTeX 或支持数学的客户端用 `scientific_text.py --target math-chat`（单独使用即原生数学）；纯文本/未知能力且无偏好时保留旧 `--target chat`，明确源码用 `--source`。
 - **单用户、可解释**：不做掌握度概率预测，不做多 Agent 互评，不引入黑箱记忆。
 
 ## 已知边界
@@ -334,6 +334,8 @@ python scripts/route.py --eval evals/routing.jsonl
 
 新增规则时按「改协议 → 加 fixture → 加检查」走，避免只改文档不落测试。
 
-补丁 v5.7.4：[正常教学公式与离线排版说明](references/release-v5.7.4.md)。
+补丁 v5.7.5：[正常教学公式与离线排版说明](references/release-v5.7.5.md)。
 
 科学公式与符号显示：[分目标展示说明](references/scientific-display.md)，覆盖聊天、Obsidian、Anki 和离线打印；化学/生物细节可从 SKILL 资源表进入。
+
+数学聊天正常入口：`python scripts/scientific_text.py --target math-chat --input source.md`。美元数学客户端可加 `--delimiters dollar`；其余能力选项与旧出口兼容见科学展示说明。

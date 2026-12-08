@@ -352,6 +352,12 @@ INTENTS = [
         "keys": ["哪个文档", "哪个脚本", "入口"],
     },
     {
+        "id": "math-chat",
+        "entry": "scripts/scientific_text.py",
+        "phrases": ["数学聊天最好用LaTeX", "用LaTeX排版讲题", "客户端支持数学公式", "原生数学聊天", "聊天显示矩阵行列式和微积分"],
+        "keys": ["LaTeX", "数学聊天", "原生数学", "客户端数学"],
+    },
+    {
         "id": "scientific-display",
         "entry": "scripts/scientific_text.py",
         "phrases": ["化学公式不显示", "生物上下标和序列方向丢失", "Anki公式显示源码", "离线HTML公式怎么读", "数学符号在聊天不显示"],
