@@ -30,7 +30,7 @@ import re
 import sys
 from datetime import date
 from pathlib import Path
-from scientific_text import adapt, sr_answer
+from scientific_text import adapt, sr_answer, display_warnings
 
 BAD_NAME = re.compile(r'[\\/:*?"<>|#^\[\]\s]+')
 CARD_FILE = re.compile(r"^(CARD-\d+)-")
@@ -234,6 +234,7 @@ def main() -> int:
     updated: list[str] = []
     unchanged = 0
     conflicts: list[dict] = []
+    warnings: list[str] = []
     retired_skipped = 0
     touched: set[Path] = set()
 
@@ -247,6 +248,7 @@ def main() -> int:
             slug = slugify(str(card.get("title") or cid)) or "card"
             target = out_dir / f"{cid}-{slug}.md"
         touched.add(target)
+        warnings.extend(f"{cid}: {warning}" for warning in display_warnings(card))
         fresh = build_note(card, generated)
         try:
             old = target.read_text(encoding="utf-8") if target.is_file() else None
@@ -279,6 +281,7 @@ def main() -> int:
         "updated": updated,
         "unchanged": unchanged,
         "conflicts": conflicts,
+        "warnings": warnings,
         "retiredSkipped": retired_skipped,
         "orphans": orphans,
         "skippedLines": skipped_lines,
@@ -292,6 +295,8 @@ def main() -> int:
             f"unchanged={unchanged} retired={retired_skipped} "
             f"orphans={len(orphans)} skipped={skipped_lines}"
         )
+        for warning in warnings:
+            print("warning: " + warning, file=sys.stderr)
         for conflict in conflicts:
             print(f"conflict: {conflict['path']}: {conflict['reason']}", file=sys.stderr)
         for path in orphans:

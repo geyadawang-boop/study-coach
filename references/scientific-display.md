@@ -1,32 +1,26 @@
 # 科学记号的分目标展示
 
-## 数学聊天入口：LaTeX 优先
+## 所有默认情况 LaTeX 优先
 
-用户明确要求 LaTeX，或客户端已知支持数学排版时，直接运行：
+所有默认/自动出口均 LaTeX 优先，包括普通聊天、纯文本、未知或不支持排版的客户端和学习者 Markdown；不因能力标签自动回退。`--target chat` 与 `--target math-chat` 默认均保留数学定界符，默认美元族 `$…$` / `$$`；展示定界符独占行。只有用户明确选择 Unicode 时使用 `--format unicode` 或 `--target unicode`；`--source` 精确保留原始输入。普通代码、金额与 records 不改。
 
 ```powershell
-python scripts/scientific_text.py --target math-chat --text '$\frac{1}{x}$；$$\begin{vmatrix}1&2\\3&4\end{vmatrix}=-2$$' --json
+python scripts/scientific_text.py --text '$\frac{1}{x}$；$$\begin{vmatrix}1&2\\3&4\end{vmatrix}=-2$$' --json
 ```
 
-`--target math-chat` 单独使用即表示选择数学渲染，默认给真正的圆括号/方括号数学定界符，不是反引号。输入的行内/展示语义保持；展示定界符与相邻正文各自独占行。矩阵、行列式、微积分、嵌套分式以及 aligned/underbrace 等合法原生数学体，不因可读转换器未实现而被剥掉定界符。
+普通入口无需指定 target；`chat` / `math-chat` 同样默认 LaTeX。能力标签 `--math-support latex|plain|unknown|unsupported` 仅作元信息，不触发自动转换。默认美元定界符在源串中保留数学边界；这不等于声称 CommonMark 自带数学渲染。没有数学插件的 CommonMark 可能解析公式中的反斜杠、下划线与双反斜杠，因此其最终可见文本未必能原样复制；请从原始输出复制 LaTeX，不能把源串保真当成所有 Markdown 客户端的可见文本保真。明确协议要求括号族时可用 `--delimiters bracket`。
 
-| 客户端情况 | 选项 |
-| --- | --- |
-| 支持数学排版或用户指定 LaTeX | `--target math-chat`，默认 `--math-support latex` |
-| 数学客户端约定美元定界符 | 额外 `--delimiters dollar` |
-| 已知纯文本 | 旧 `--target chat`，或 `--target math-chat --math-support plain` |
-| 能力未知且用户没有指定 LaTeX | 可直接用旧 chat；显式 unknown 会给可读文本与能力说明，不阻塞追问 |
-| 明确索要原始源码 | `--source` 原样返回输入；不做适配，也不解除代码包装 |
-| 客户端已确认具备 mhchem | `--mhchem` 保留化学命令；否则默认无需该扩展 |
+矩阵、行列式、微积分、嵌套分式和 aligned/underbrace 等原生数学体不因本地 Unicode 转换器未实现而被剥掉定界符。Markdown 表格中的展示式转为单行 `$\displaystyle …$`，保留矩阵行分隔与范数命令。
 
-无 mhchem 时，简单明确的化学式在数学体内换成标准文本命令，显示 H₂O、SO₄²⁻、NH₄⁺ 等；并不把宏放入反引号或删掉数学定界符。复杂或含糊化学式保留原式并说明需核对，不能声称已经原生渲染。
+无 mhchem 时，明确化学式生成标准 TeX，例如 `$\mathrm{H}_{2}\mathrm{O}$`、`$\mathrm{SO}_{4}^{2-}$`，不将 Unicode 上下标包进 text 命令。复杂或含糊化学保留完整原式、数学定界符与 warnings；`--mhchem` 仅用于已知具备扩展的客户端。
 
-## 兼容出口
+## 显式格式与协议出口
 
-- `chat`：保持已有纯文本行为，使用 Unicode、保真的分数分组及可见矩阵布局。
-- `obsidian`：保留笔记数学边界、旧 raw/managed 迁移与 SR 状态/手写冲突保护。
-- `anki`：单份原生 MathJax 或 MathML，不附重复源码备份。
-- `html`：离线原生 MathML；不引入 CDN、网络或新增产品运行时依赖。
+- `unicode` / `--format unicode`：用户明确选择时，使用 Unicode、保真分数组及可见矩阵布局。
+- `obsidian`：美元族 LaTeX、旧 raw/managed 迁移与 SR 状态/手写冲突保护。
+- `anki`：单份原生 MathJax 协议定界符，不附重复源码备份。
+- `html`：离线原生 MathML；不引入 CDN、网络或新增产品运行时依赖。不支持的式保留带边界源码和诊断。
+- `--source`：精确返回原输入，包括代码包装。
 
 普通程序、围栏、缩进代码、金额、转义美元、裸 Unicode 与非公式文字不做全局替换。只有完整行内代码恰为显式教学公式时才解除旧的错误包装；明确 source 请求则连包装也不改。原始 records 不重写。
 

@@ -135,7 +135,7 @@ def build_data(kb: Path, limits: dict) -> tuple[dict, dict]:
 def table_md(headers: list[str], rows: list[list[str]]) -> list[str]:
     out = ["| " + " | ".join(headers) + " |", "| " + " | ".join("---" for _ in headers) + " |"]
     for row in rows:
-        out.append("| " + " | ".join(table_cell(adapt(cell, "html")[0]) for cell in row) + " |")
+        out.append("| " + " | ".join(table_cell(adapt(cell, "obsidian")[0]) for cell in row) + " |")
     return out
 
 

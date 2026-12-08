@@ -1,10 +1,10 @@
 # 公式渲染约定
 
-## 对话回复：LaTeX 优先，按客户端选择
+## 对话回复：所有默认情况 LaTeX 优先
 
-用户指定 LaTeX，或客户端已知支持数学排版时，使用 `scripts/scientific_text.py --target math-chat`。它默认给真正的行内/展示数学定界符，而不是反引号；不需要先设置多个能力选项。客户端使用美元族时加 `--delimiters dollar`。aligned、underbrace、矩阵/行列式、极限、积分、嵌套分式保留原生 LaTeX，不受 Unicode 转换器的局部支持范围约束。
+所有默认/自动出口均 LaTeX 优先，包括普通聊天、纯文本、未知或不支持排版的客户端和学习者 Markdown；不因能力标签自动回退。`--target chat` 与 `--target math-chat` 默认均保留数学定界符，默认美元族 `$…$` / `$$`；展示定界符独占行。只有用户明确选择 Unicode 时使用 `--format unicode` 或 `--target unicode`；`--source` 精确保留原始输入。普通代码、金额与 records 不改。
 
-已知纯文本或未知且无用户 LaTeX 偏好时，用兼容的 `--target chat`；CommonMark 本身不解析数学。纯文本输出采用 Unicode 和必要的对齐布局，不能据此要求所有客户端禁用 LaTeX。`--source` 仅用于明确索取原始源码，普通程序与金额始终保持原样。
+能力标签不触发自动 Unicode。显式协议可用 `--delimiters bracket`；aligned、underbrace、矩阵与微积分保留原生 LaTeX。
 
 ## 保真与书写
 

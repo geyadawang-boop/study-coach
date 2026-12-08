@@ -4,4 +4,4 @@
 
 需要物种名斜体时明确写 `*Pisum sativum*`；聊天/Obsidian支持Markdown斜体，Anki与打印HTML出口会转为安全的 em 标签。反引号/围栏里的星号仍保持代码字面值，不自动猜裸文本物种名。数学或化学公式放显式公式边界；未知符号保留原写法并附文字说明。
 
-数学聊天遵循用户 LaTeX 偏好或客户端能力，正常入口 --target math-chat；纯文本用旧 chat。不要把支持原生排版的客户端统一视为 CommonMark。--source 保留用户明确索要的源码。
+所有默认/自动出口均 LaTeX 优先，包括普通聊天、纯文本、未知或不支持排版的客户端和学习者 Markdown；不因能力标签自动回退。`--target chat` 与 `--target math-chat` 默认均保留数学定界符，默认美元族 `$…$` / `$$`；展示定界符独占行。只有用户明确选择 Unicode 时使用 `--format unicode` 或 `--target unicode`；`--source` 精确保留原始输入。普通代码、金额与 records 不改。

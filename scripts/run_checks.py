@@ -1574,12 +1574,12 @@ def check_privacy(root: Path) -> list[dict]:
 
 
 def check_render_rules(root: Path) -> list[dict]:
-    """Guides must expose native math, plain compatibility and explicit source."""
+    """Guides must enforce universal LaTeX defaults and explicit Unicode/source."""
     out: list[dict] = []
     expectations = [
-        ("references/output-contract.md", ("## 对话输出", "math-chat", "--target chat", "--source")),
-        ("subjects/calculus/render.md", ("对话回复", "math-chat", "--target chat", "--source")),
-        ("SKILL.md", ("LaTeX 优先", "math-chat", "--target chat", "--source")),
+        ("references/output-contract.md", ("## 对话输出", "math-chat", "--target chat", "--format unicode", "所有默认", "--source")),
+        ("subjects/calculus/render.md", ("对话回复", "math-chat", "--target chat", "--format unicode", "所有默认", "--source")),
+        ("SKILL.md", ("LaTeX 优先", "math-chat", "--target chat", "--format unicode", "所有默认", "--source")),
     ]
     for rel, needles in expectations:
         path = root / rel

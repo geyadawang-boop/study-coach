@@ -194,7 +194,7 @@
     {
       "id": "scientific_display",
       "level": "error",
-      "desc": "科学符号分目标展示：聊天/Obsidian/Anki/离线HTML、代码金额保护、分数作用域、化学电荷及生物Unicode、旧笔记迁移与SR段落、表格/结构图符号"
+      "desc": "所有默认情况LaTeX优先、显式Unicode/source、标准TeX化学、Markdown表格数学及协议分目标展示：聊天/Obsidian/Anki/离线HTML、代码金额保护、分数作用域、化学电荷及生物Unicode、旧笔记迁移与SR段落、表格/结构图符号"
     }
   ]
 }
