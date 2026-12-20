@@ -39,8 +39,9 @@ def valid_rating(row):
     return type(value) is int and value in (1, 2, 3, 4) or (isinstance(value, str) and value in ('1', '2', '3', '4'))
 
 
-def valid_history(rows, at, warnings=None):
-    valid = []
+def valid_reviews(rows, at, warnings=None):
+    """Yield valid, non-future scored events without sorting or copying them."""
+    at_utc = at.astimezone(timezone.utc)
     for row in rows:
         if not valid_rating(row):
             if warnings is not None:
@@ -51,9 +52,15 @@ def valid_history(rows, at, warnings=None):
             if warnings is not None:
                 warnings.append(f"{row.get('id')} ts 无法解析，已跳过")
             continue
-        if when <= at:
-            valid.append(row)
-    return sorted(valid, key=review_order)
+        if when.astimezone(timezone.utc) <= at_utc:
+            yield row, when
+
+
+def valid_history(rows, at, warnings=None):
+    return sorted(
+        (row for row, _ in valid_reviews(rows, at, warnings)),
+        key=review_order,
+    )
 
 
 def due_time(row):
@@ -132,16 +139,63 @@ def review_state(cards, reviews, at):
     }
 
 
-def build_queue(cards, reviews, at, limit=10, new_limit=2, only=None):
+def daily_usage(cards, reviews, at, daily_limit=None, daily_new_limit=None):
+    """Count scored events and first-rated cards across the whole selected KB."""
+    for value in (daily_limit, daily_new_limit):
+        if value is not None and (type(value) is not int or value < 0):
+            raise ValueError('daily_limit 与 daily_new_limit 必须是非负整数或 None')
+    at = cutoff(at)
+    local_zone = zone()
+    today = at.astimezone(local_zone).date()
+    known = {
+        card['id'] for card in cards
+        if isinstance(card, dict) and isinstance(card.get('id'), str)
+        and re.fullmatch(r'CARD-\d+', card['id'])
+    }
+    used = 0
+    today_cards = set()
+    earlier_cards = set()
+    for row, when in valid_reviews(reviews, at):
+        card_id = row.get('card_id')
+        if not isinstance(card_id, str) or card_id not in known:
+            continue
+        day = when.astimezone(local_zone).date()
+        if day == today:
+            used += 1
+            today_cards.add(card_id)
+        elif day < today:
+            earlier_cards.add(card_id)
+    new_used = len(today_cards - earlier_cards)
+    return {
+        'day': today.isoformat(), 'timezone': str(local_zone),
+        'limit': daily_limit, 'new_limit': daily_new_limit,
+        'used': used, 'new_used': new_used,
+        'remaining': None if daily_limit is None else max(0, daily_limit - used),
+        'new_remaining': None if daily_new_limit is None else max(0, daily_new_limit - new_used),
+    }
+
+
+def build_queue(cards, reviews, at, limit=10, new_limit=2, only=None, daily_limit=None, daily_new_limit=None):
     """Return only selected front prompts and counts; never copy answer fields."""
     if limit < 0 or new_limit < 0:
         raise ValueError('limit 与 new_limit 不能小于 0')
     state = review_state(cards, reviews, at)
+    daily = daily_usage(cards, reviews, state['at'], daily_limit, daily_new_limit)
     allowed = set(only) if only is not None else set(state['active'])
     due = [item for item in state['due'] if item[1] in allowed]
     new = [key for key in state['new'] if key in allowed]
-    selected_due = due[:limit]
-    selected_new = new[:min(new_limit, max(0, limit - len(selected_due)))]
+    # A daily envelope and a round envelope are separate. Their deferred
+    # counts partition remaining work; previewing reserves/consumes nothing.
+    allowed_due = len(due)
+    if daily['remaining'] is not None:
+        allowed_due = min(allowed_due, daily['remaining'])
+    allowed_new = len(new)
+    if daily['new_remaining'] is not None:
+        allowed_new = min(allowed_new, daily['new_remaining'])
+    if daily['remaining'] is not None:
+        allowed_new = min(allowed_new, max(0, daily['remaining'] - allowed_due))
+    selected_due = due[:min(limit, allowed_due)]
+    selected_new = new[:min(new_limit, allowed_new, max(0, limit - len(selected_due)))]
     from export_cards import prompt_for
     from scientific_text import render_chat
     items = []
@@ -170,10 +224,14 @@ def build_queue(cards, reviews, at, limit=10, new_limit=2, only=None):
         'selected_new': len(selected_new),
         'remaining_due': len(due) - len(selected_due),
         'remaining_new': len(new) - len(selected_new),
+        'daily_deferred_due': len(due) - allowed_due,
+        'daily_deferred_new': len(new) - allowed_new,
+        'round_remaining_due': allowed_due - len(selected_due),
+        'round_remaining_new': allowed_new - len(selected_new),
         **state['excluded'],
     }
     return {
         'mode': 'recall_queue', 'at': state['at'].isoformat(),
         'limit': limit, 'new_limit': new_limit,
-        'items': items, 'counts': counts,
+        'items': items, 'counts': counts, 'daily': daily,
     }

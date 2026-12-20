@@ -12,11 +12,29 @@ python "$SkillRoot/scripts/review_schedule.py" --chat-id '<本聊天键>' --kb "
 python "$SkillRoot/scripts/review_schedule.py" --chat-id '<本聊天键>' --kb "$KB" --queue --limit 5 --new-limit 0 --json
 ```
 
-`--limit` 是**本轮总题数**，默认 10；`--new-limit` 是其中的新卡上限，默认 2，0 禁新卡。这不是跨调用累计的每日配额。始终先最早到期卡（同刻按卡 ID 数字顺序），还有余量才纳入有限新卡；不提前抽稍后到期卡。报告本轮选中数、剩余到期/新卡、稍后到期及历史待核数量，不把截断题单说成「已经清空」。
+`--limit` 是**本轮总题数**，默认 10；`--new-limit` 是其中的新卡上限，默认 2，0 禁新卡。这两个参数本身只限制本轮；跨轮次的每日预算须另外显式开启。始终先最早到期卡（同刻按卡 ID 数字顺序），还有余量才纳入有限新卡；不提前抽稍后到期卡。报告本轮选中数、剩余到期/新卡、稍后到期及历史待核数量，不把截断题单说成「已经清空」。
 
 新卡仅指尚无复习历史，不证明用户没学过或已经学过。确认材料在已学范围后才做回忆；陌生内容先学习，或按用户明确选择做入场诊断。只有无有效历史但又有坏记录/未来记录的卡，暂列历史待核，不猜成新卡。退役、被 `supersedes` 替代的旧卡、孤儿记录不出题。旧卡被更正后，不能再用旧答案复习；有待核内容时先核对来源。
 
 题单只返回当前卡 ID、类别、正面提示和到期元数据，不返回 method/steps/boundary 或其他答案字段，不读取笔记正文；正面共用现有卡片模板并强制 LaTeX。题目作者仍须保证正面本身不含答案。命令不评分、不重新排期、不写文件；`--queue` 搭配 `--grade` 或 `--record` 会拒绝。重复调用在同一时刻和同一数据上保持确定性，不暗中推进进度。
+
+## 可选的每日学习预算
+
+用户说「今天最多 10 题，含 2 张新卡，分几轮做」时，后续各轮沿用：
+
+```powershell
+python "$SkillRoot/scripts/review_schedule.py" --chat-id '<本聊天键>' --kb "$KB" --queue --limit 5 --new-limit 2 --daily-limit 10 --daily-new-limit 2 --json
+```
+
+`--daily-limit` 限制本库本地日截至 `--at` 已明确评分的有效次数，`--daily-new-limit` 限制首次有效评分落在当天的卡数。同卡反复评分占多次总额度，但首次新卡只占一次；以前已有有效评分的旧卡不占今天新卡额度。0 是真实零额度，省略为不设额外日限制；原来的本轮 10/2 缺省不变。只有新卡日额度满时，仍可在总额度内复习旧卡。
+
+统计从已选库 `reviews.jsonl` 实时派生，按 `STUDY_COACH_TZ` 或本机时区的本地日，以真实时间排除未来/坏评分/坏时间、非法卡 ID 和当前库不存在的孤儿记录。现仍在 `cards.jsonl` 的退役或被替代卡，其已经发生的有效评分仍计工作量，不因退役或 `--card` 筛选返还。首次评分需要查看此前所有有效历史，不能仅看文件顺序或当天片段。预算在 `--card` 过滤之前按整个库累计；独立会话库各算各的，用户明确共享同库时共用同份历史。
+
+JSON 的 `daily` 给本地日期、时区、已用与剩余额度（未设上限是 null）；`counts.daily_deferred_*` 是日预算暂缓，`round_remaining_*` 是日预算内可做但本轮没选，两者相加等于原有 `remaining_*`。`future` 是尚未到时，不是额度耗尽。已用额度只来自真实写入的评分；只读预览、未作答和跳过都不消费，也不预留本轮题目。
+
+Skill 仅在本聊天上下文记住日预算及其适用范围，每轮自动把同一参数传回，不写全局配置、新文件或另一个配额状态。一次性的「今天」绑定返回的本地日期，跨日本地日结束后到期，不自动变成以后每天的限制；用户说「每天」才持续沿用上限并逐日重计用量。用户修改、取消或上下文中设定不明时，按最新明确指令处理；未设置就不替用户加日限制。`--at` 只是所查时刻，不保存用户的日期偏好。
+
+这是只读题单的学习建议预算，不是强制写锁：原评分/FSRS 接口不被阻断，直接评分仍能超额；并行预览也不锁定额度。下一轮会依据已写评分重新计算。不要把它声称为强制配额、计费限流或绝对防超额机制。日预算参数只用于 `--queue`，不能夹在评分/写入命令里。
 
 ## 聊天中每次只问一题
 
@@ -45,7 +63,7 @@ python "$SkillRoot/scripts/review_schedule.py" --chat-id '<本聊天键>' --kb "
 
 | 来源、版本与定位 | 借鉴 | 本轮实现与边界 |
 | --- | --- | --- |
-| [Anki Deck Options：Daily Limits / Display Order](https://docs.ankiweb.net/deck-options.html)，在线手册 | 新卡负担与复习负担分别控制，到期顺序清楚 | 本轮总量加新卡子上限、先到期；报告未选完数量。没有宣称实现每日跨调用额度、完整 Anki 排程或应用 UI |
+| [Anki Deck Options：Daily Limits / Display Order](https://docs.ankiweb.net/deck-options.html)，在线手册 | 新卡负担与复习负担分别控制，到期顺序清楚 | 本轮总量加新卡子上限、先到期；报告未选完数量。可选日预算按本库有效评分派生；不是 Anki 的完整学习阶段、强制配额或应用 UI |
 | [Obsidian Spaced Repetition：Reviewing](https://stephenmwangi.com/obsidian-spaced-repetition/flashcards/reviewing/) 与 [Note Review Queue](https://stephenmwangi.com/obsidian-spaced-repetition/notes/)，在线文档（站点自述部分文档可能滞后） | 分清到期、新卡与跳过，先看正面 | 只读 front-only 题单，跳过不写评分；保留现有 Obsidian 导出，不新增插件依赖 |
 | [DeepTutor README：Book quiz blocks](https://github.com/HKUDS/DeepTutor/blob/37d9d984683e014a17c01751baf391dbe2933eec/README.md)，静态 clone `37d9d984` | 学习材料中的交互自测、尝试记录与私有进度 | 本库卡片驱动逐题对话，继续复用会话隔离；不引入其平台、多服务和生成引擎 |
 | [StudySuperpowers active-recall Skill](https://github.com/keem-sys/StudySuperpowers/blob/e284784f9c1c2b01d81eaf5fe3ca6ed19bd8ac2e/skills/active-recall/SKILL.md)，静态 clone `e284784f` | 已学范围、逐题等待、具体缺口、提示重试、独立与受助表现分开 | 对话规则接入本地有限队列；跳过不评分，单次正确不直接提升长期掌握度 |

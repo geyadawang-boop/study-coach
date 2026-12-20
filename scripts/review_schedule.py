@@ -187,6 +187,8 @@ def main() -> int:
     parser.add_argument('--queue',action='store_true',help='只读主动回忆：先到期再有限新卡，仅输出正面，不评分或写记录')
     parser.add_argument('--limit',type=int,help='本轮总题数上限（queue 默认10）')
     parser.add_argument('--new-limit',type=int,help='本轮新卡上限（queue 默认2）；0表示只复习')
+    parser.add_argument('--daily-limit',type=int,help='可选：本库本地日已评分次数上限；0生效，省略不额外限日量')
+    parser.add_argument('--daily-new-limit',type=int,help='可选：本地日首次有效评分的卡数上限；0生效')
     parser.add_argument("--card", action="append", help="只看该卡（可重复）")
     parser.add_argument("--grade", action="append", default=[], help="模拟评分 CARD:1-4（可重复）")
     parser.add_argument("--at", help="评分/到期基准时间，默认取当前真实时间（YYYY-MM-DD 或 ISO 时间）")
@@ -197,10 +199,10 @@ def main() -> int:
 
     if args.queue and (args.record or args.grade):
         parser.error('--queue 是只读出题，不能同时 --grade 或 --record；作答后另行明确评分')
-    if not args.queue and (args.limit is not None or args.new_limit is not None):
-        parser.error('--limit/--new-limit 仅与 --queue 一起使用')
-    if any(value is not None and value<0 for value in (args.limit,args.new_limit)):
-        parser.error('--limit/--new-limit 不能小于0')
+    if not args.queue and (args.limit is not None or args.new_limit is not None or args.daily_limit is not None or args.daily_new_limit is not None):
+        parser.error('--limit/--new-limit/--daily-limit/--daily-new-limit 仅与 --queue 一起使用')
+    if any(value is not None and value<0 for value in (args.limit,args.new_limit,args.daily_limit,args.daily_new_limit)):
+        parser.error('本轮与每日预算参数不能小于0')
     try:
         kb = selected_or_explicit(args.kb, args.chat_id)
     except (LocationError, OSError) as exc:
@@ -225,12 +227,17 @@ def main() -> int:
     if args.queue:
         cards,bad_cards=load(kb/'records/cards.jsonl')
         reviews,bad_reviews=load(kb/'records/reviews.jsonl')
-        payload=build_queue(cards,reviews,at,10 if args.limit is None else args.limit,2 if args.new_limit is None else args.new_limit,args.card)
+        payload=build_queue(cards,reviews,at,10 if args.limit is None else args.limit,2 if args.new_limit is None else args.new_limit,args.card,daily_limit=args.daily_limit,daily_new_limit=args.daily_new_limit)
         payload['skipped_lines']={'cards':bad_cards,'reviews':bad_reviews}
         if args.json:print(json.dumps(payload,ensure_ascii=False,indent=2))
         else:
             counts=payload['counts']
             print(f"本轮 {len(payload['items'])} 题；剩余到期 {counts['remaining_due']}，新卡 {counts['remaining_new']}；稍后到期 {counts['future']}，历史待核 {counts['undated']}")
+            daily=payload['daily']
+            total_remaining='未设上限' if daily['remaining'] is None else str(daily['remaining'])
+            new_remaining='未设上限' if daily['new_remaining'] is None else str(daily['new_remaining'])
+            print(f"本地日 {daily['day']}：已评分 {daily['used']} 次（首次新卡 {daily['new_used']} 张）；日剩余 {total_remaining} 次，新卡 {new_remaining} 张；本轮预览未消费")
+            print(f"因日预算暂缓：到期 {counts['daily_deferred_due']} / 新卡 {counts['daily_deferred_new']}；日预算内本轮未选：到期 {counts['round_remaining_due']} / 新卡 {counts['round_remaining_new']}")
             for item in payload['items']:print(f"{item['card_id']} [{item['kind']}] {item['prompt']}")
         return 0
     known = card_ids(kb)

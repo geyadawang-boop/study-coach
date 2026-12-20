@@ -62,3 +62,9 @@
 {"id":"RT-62","input":"想刷一轮卡片","expect":"scripts/review_schedule.py"}
 {"id":"RT-63","input":"只有三分钟，先过掉该复习的旧卡","expect":"scripts/review_schedule.py"}
 {"id":"RT-64","input":"课程大纲还没拿到，只知道老师圈的考试边界","expect":"references/source-layers.md"}
+{"id":"RT-65","input":"今天最多10题含2张新卡，分几轮做","expect":"scripts/review_schedule.py"}
+{"id":"RT-66","input":"每天只安排八次评分，允许一个新卡","expect":"scripts/review_schedule.py"}
+{"id":"RT-67","input":"下一轮别把今天刚做过的题量清零","expect":"scripts/review_schedule.py"}
+{"id":"RT-68","input":"本轮给我五题，不设一天的限制","expect":"scripts/review_schedule.py"}
+{"id":"RT-69","input":"今天最多做5题，分两次来","expect":"scripts/review_schedule.py"}
+{"id":"RT-70","input":"今天还剩多少题能做","expect":"scripts/review_schedule.py"}
