@@ -19,7 +19,7 @@ class RecallQueueTests(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory(prefix='study-coach-recall-')
         self.addCleanup(self.temp.cleanup)
-        self.kb=Path(self.temp.name)
+        self.kb=Path(self.temp.name).resolve()
         (self.kb/'records').mkdir()
 
     def write(self,name,rows):
