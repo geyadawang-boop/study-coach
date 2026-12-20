@@ -30,7 +30,7 @@ import re
 import sys
 from datetime import date
 from pathlib import Path
-from scientific_text import adapt, sr_answer, display_warnings
+from scientific_text import inline_text, adapt, sr_answer, display_warnings
 
 BAD_NAME = re.compile(r'[\\/:*?"<>|#^\[\]\s]+')
 CARD_FILE = re.compile(r"^(CARD-\d+)-")
@@ -128,7 +128,7 @@ def build_note(card: dict, generated: str, legacy: bool = False, raw: bool = Fal
         body.append("**相关错题**：" + "；".join(str(e) for e in errors))
 
     if not raw:
-        prompt = adapt(prompt, 'obsidian')[0]
+        prompt = sr_answer(prompt)
         signal = adapt(signal, 'obsidian')[0]
     lines = [
         "---",
@@ -146,7 +146,7 @@ def build_note(card: dict, generated: str, legacy: bool = False, raw: bool = Fal
         f"generated: {generated}",
         "---",
         "",
-        f"# {cid} · {title}",
+        f"# {cid} · {title if raw else inline_text(title)}",
         "",
     ]
     if signal:

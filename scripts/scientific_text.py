@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Conservative scientific display adapters; source records are never rewritten.
 
-Only explicit $, $$, \\( \\), \\[ \\] math spans are adapted. Code, money,
-ordinary Unicode and unknown notation remain literal. No TeX is executed.
+Teaching always uses delimited LaTeX, including isolated scientific glyphs.
+Code and money remain literal; source mode preserves input. No TeX is executed.
 """
 from __future__ import annotations
 
@@ -34,11 +34,15 @@ def chemistry_text(raw):
         raise Unsupported('ambiguous single-element charge; use explicit ^ charge')
     if re.search(r'\]\d+[+-](?=(?:\((?:aq|s|l|g)\))?(?:$|\s))',raw):
         raise Unsupported('complex ion charge needs explicit ^ charge after ]')
-    # A dot before an integer water-of-crystallization term is an adduct
-    # separator only after a chemical formula, never in 0.5H2O coefficients.
-    hydrate=re.search(r'\.(?=[1-9][0-9]*H2O(?=\s|$|[+]))',raw)
-    if hydrate and re.search(r'[A-Z]',raw[:hydrate.start()]):
-        raw=raw[:hydrate.start()]+'·'+raw[hydrate.end():]
+    if re.search(r'(?:<=>|<->|->|<-)\s*\[', raw):
+        raise Unsupported('annotated chemistry arrow needs mhchem; original source retained')
+    # Markers must be standalone suffixes, never charge/script operators.
+    raw = re.sub(r'(?<=\S)[ \t]+([v^])(?=\s*(?:$|\+\s))',
+                 lambda m: ' ' + ('↓' if m.group(1)=='v' else '↑'), raw)
+    # Restrict hydrate recognition to the current species. Earlier reactants
+    # must not turn a decimal coefficient such as 1.5H2O into an adduct.
+    raw = re.sub(r'([A-Z][A-Za-z0-9()\[\]]*)\.(?=[1-9][0-9]*H2O(?=\s|$|[+]))',
+                 lambda m: m.group(1)+'·', raw)
     text = re.sub(r'\^(?:\{([0-9+-]+)\}|([0-9]*[+-]+|[0-9]+))',
                   lambda m: (m.group(1) or m.group(2)).translate(SUPERSCRIPT), raw)
     text = re.sub(r'_(?:\{([0-9]+)\}|([0-9]+))',
@@ -198,36 +202,13 @@ def normalized_math_source(source):
 
 
 def adapt(text, target='chat'):
-    """Return display text plus warnings; unknown formula source stays visible."""
-    if target in ('chat','math-chat'):
+    """Teaching source is always LaTeX; native export protocols render that source."""
+    if target in ('chat','math-chat','obsidian'):
         return render_chat(text)
-    if target=='obsidian':
-        return render_chat(text,delimiters='dollar')
-    out, warnings = [], []
-    for kind, value, block in segments(str(text)):
-        if kind != 'math':
-            if kind=='code' and '\n' not in value and value.startswith('`'):
-                inner=value.strip('`').strip()
-                parts=list(segments(inner))
-                if len(parts)==1 and parts[0][0]=='math':
-                    visible, problem=readable_math(parts[0][1])
-                    if problem is None:
-                        out.append(chat_formula(parts[0][1]) if target=='unicode' else adapt(inner,target)[0])
-                        continue
-            out.append(value)
-            continue
-        plain, warning = readable_math(value)
-        if warning:
-            warnings.append(warning)
-        # mhchem is optional in MathJax hosts. Its readable fallback is portable.
-        native = native_math(value)
-        value = normalized_math_source(value)
-        value = value.replace('\\|', r'\Vert ')
-        if target == 'anki' and native:
-            out.append(('\\[' + value.replace('\n', ' ') + '\\]') if block else '\\(' + value + '\\)')
-        else:
-            out.append(chat_formula(value) if target=='unicode' and warning is None else (re.sub(r'([\\`*_])', r'\\\1', plain) if target=='unicode' else plain))
-    return ''.join(out), warnings
+    if target in ('anki','html'):
+        return html_text(text,mathjax=target=='anki'), display_warnings(text)
+    raise ValueError('teaching targets require LaTeX; use the standalone convert_scientific_unicode.py utility for source conversion')
+
 
 
 
@@ -317,16 +298,96 @@ def portable_chemistry(source, mhchem=False):
     return ''.join(out),warnings
 
 
+def unicode_math_source(source):
+    """Transcribe recognized Unicode scientific glyphs without evaluating them."""
+    pieces=re.split(r'(\\(?:text|operatorname)\{[^{}]*\})',source)
+    return ''.join(piece if i%2 else _unicode_math_run(piece) for i,piece in enumerate(pieces))
+
+
+def _unicode_math_run(source):
+    source=re.sub(r'√\s*([0-9]+(?:\.[0-9]+)?|[A-Za-z])',lambda m:r'\sqrt{'+m.group(1)+'}',source)
+    reverse={value:chr(92)+key+' ' for key,value in SYMBOLS.items() if len(value)==1 and not value.isascii()}
+    reverse.update({'≤':r'\leq ','≥':r'\geq ','≠':r'\neq ','→':r'\rightarrow ',
+                    '←':r'\leftarrow ','√':r'\surd ', '÷':r'\div ','′':r'^{\prime}','°':r'^{\circ}', 'ℤ':r'\mathbb{Z}',
+                    'ℝ':r'\mathbb{R}','ℕ':r'\mathbb{N}','ℚ':r'\mathbb{Q}','ℂ':r'\mathbb{C}'})
+    sub={chr(v):chr(k) for k,v in SUBSCRIPT.items()}
+    sup={chr(v):chr(k) for k,v in SUPERSCRIPT.items()}
+    out=[]
+    index=0
+    while index<len(source):
+        ch=source[index]
+        if ch in sub or ch in sup:
+            alphabet=sub if ch in sub else sup
+            end=index+1
+            while end<len(source) and source[end] in alphabet: end+=1
+            if not out: out.append('{}')
+            out.append(('_' if ch in sub else '^')+'{'+''.join(alphabet[c] for c in source[index:end])+'}')
+            index=end
+        else:
+            out.append(reverse.get(ch,ch))
+            index+=1
+    return trim_math_end(''.join(out))
+
+
+def wrap_scientific_symbols(text,delimiters='dollar'):
+    """Recognize clear scientific glyphs; links, paths and ASCII prose stay literal."""
+    left,right=('$','$') if delimiters=='dollar' else (r'\(',r'\)')
+    protected=r'(!?\[[^\]\n]*\]\([^\n)]*\)|<?https?://[^\s>]+>?|(?<!\w)(?:[A-Za-z]:[\\/]|\.{1,2}/)[^\s]+)'
+    pieces=re.split(protected,text)
+    return ''.join(piece if i%2 else _wrap_scientific_run(piece,left,right) for i,piece in enumerate(pieces))
+
+
+def _wrap_scientific_run(text,left,right):
+    unicode_species=r'(?:[0-9]+(?:\.[0-9]+)?)?(?:[A-Z][a-z]?[₀-₉]*)+[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]*'
+    ascii_species=r'(?:[0-9]+(?:\.[0-9]+)?)?(?:H2O|CO2|Na\+|SO4\^2-)'
+    species=r'(?:'+ascii_species+'|'+unicode_species+')'
+    chemistry=r'(?<![A-Za-z0-9])'+species+r'(?:[ \t]*(?:\+|→|←|⇌|->|<=>)[ \t]*'+species+r')*(?![A-Za-z0-9])'
+    out=[]
+    start=0
+    for match in re.finditer(chemistry,text):
+        raw=match.group()
+        if not re.search('[₀-₉⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]',raw) and not re.search(r'H2O|CO2|Na\+|SO4\^2-',raw): continue
+        out.append(_wrap_math_glyphs(text[start:match.start()],left,right))
+        out.append(left+trim_math_end(chemistry_latex(raw))+right)
+        start=match.end()
+    out.append(_wrap_math_glyphs(text[start:],left,right))
+    return ''.join(out)
+
+
+def _wrap_math_glyphs(text,left,right):
+    greek='αβγδεθλμνξπρστφχψωΓΔΘΛΞΠΣΦΨΩ'
+    glyphs=greek+'≤≥≠≈≡∞×÷±∓→←↔⇌∈∉⊂⊆∪∩∂∇∀∃∑∏∫ℤℝℕℚℂ√'
+    atom=r'(?:[0-9]+(?:\.[0-9]+)?|[A-Za-z]|['+greek+r'∞ℤℝℕℚℂ])(?:[₀-₉⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻′]*)'
+    pattern=r'(?<![A-Za-z0-9])(?:'+atom+r'(?:\s*[≤≥≠≈≡×÷±∓→←↔∈∉+*/=−-]\s*'+atom+r')*|√\s*'+atom+r'|['+glyphs+r'][₀-₉⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]*(?:[A-Za-z])?)(?![A-Za-z0-9])'
+    def convert(match):
+        value=match.group()
+        if not any(c in glyphs+'₀₁₂₃₄₅₆₇₈₉⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻′' for c in value): return value
+        return left+unicode_math_source(value)+right
+    text=re.sub(pattern,convert,text)
+    # Degrees are explicit scientific notation; prose numbers are untouched.
+    return re.sub(r'(?<![A-Za-z0-9$])(\d+(?:\.\d+)?)°([CF])(?![A-Za-z0-9])',
+                  lambda m:left+m.group(1)+r'^{\circ}\mathrm{'+m.group(2)+'}'+right,text)
+
+
+def teaching_latex_issues(text):
+    """Bounded self-check for clear glyphs; ordinary source/code is not inferred."""
+    issues=[]
+    for kind,value,block in segments(str(text)):
+        if kind=='text' and wrap_scientific_symbols(value)!=value:
+            issues.append('单独科学符号或公式必须使用带边界 LaTeX')
+        elif kind=='math' and re.search('[α-ωΑ-Ω≤≥≠∞₀-₉⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]',value):
+            issues.append('数学体内科学符号必须转写 LaTeX，禁止 Unicode 教学替代')
+    return list(dict.fromkeys(issues))
+
+
 def render_chat(text, math_support='latex', delimiters='dollar', mhchem=False, output_format='latex'):
-    """LaTeX by default in every client; Unicode requires explicit selection."""
+    """Mandatory LaTeX teaching output, including isolated scientific symbols."""
     if math_support not in ('latex','plain','unknown','unsupported'):
         raise ValueError('math_support must be latex, plain, unknown or unsupported')
     if delimiters not in ('bracket','dollar'):
         raise ValueError('delimiters must be bracket or dollar')
-    if output_format not in ('latex','unicode'):
-        raise ValueError('output_format must be latex or unicode')
-    if output_format=='unicode':
-        return adapt(text,'unicode')
+    if output_format!='latex':
+        raise ValueError('teaching output requires latex; Unicode conversion is a separate utility')
     out=[]
     warnings=[]
     pending_break=False
@@ -359,7 +420,7 @@ def render_chat(text, math_support='latex', delimiters='dollar', mhchem=False, o
                     (put_display if pieces[0][2] else put)(result)
                     warnings.extend(notices)
                     continue
-            put(value)
+            put(wrap_scientific_symbols(value,delimiters) if kind=='text' else value)
             continue
         original=value
         value=normalized_math_source(value)
@@ -367,10 +428,13 @@ def render_chat(text, math_support='latex', delimiters='dollar', mhchem=False, o
         warnings.extend(notices)
         if value is None:
             value=original
+        else:
+            value=unicode_math_source(value)
         if delimiters=='dollar':
-            value=value.replace('\\|',r'\Vert ')
+            value=trim_math_end(normalize_norms(value))
             (put_display if block else put)('$$\n'+value.strip()+'\n$$' if block else '$'+value+'$')
         else:
+            value=trim_math_end(value)
             (put_display if block else put)('\\[\n'+value.strip()+'\n\\]' if block else '\\('+value+'\\)')
     return ''.join(out),warnings
 
@@ -379,6 +443,11 @@ def html_text(text, mathjax=False):
     out = []
     for kind, value, block in segments(str(text)):
         if kind != 'math':
+            if kind=='text':
+                wrapped=wrap_scientific_symbols(value)
+                if wrapped!=value:
+                    out.append(html_text(wrapped,mathjax))
+                    continue
             if kind=='code' and '\n' not in value and value.startswith('`'):
                 inner=value.strip('`').strip()
                 parts=list(segments(inner))
@@ -394,9 +463,9 @@ def html_text(text, mathjax=False):
         safe = html.escape(plain, quote=False).replace('\n', '<br>')
         if mathjax:
             body,notices=portable_chemistry(normalized_math_source(value))
-            body=value if body is None else body
-            tex = ('\\[' if block else '\\(') + body.replace('\\|', r'\Vert ').replace('\n', ' ') + ('\\]' if block else '\\)')
-            out.append(html.escape(tex, quote=False))
+            body=value if body is None else unicode_math_source(body)
+            tex = ('\\[' if block else '\\(') + normalize_norms(body) + ('\\]' if block else '\\)')
+            out.append(html.escape(tex, quote=False).replace('\n', '&#10;').replace('\r', '&#13;').replace('\t', '&#9;'))
         else:
             from math_display import mathml, MathSyntax
             try:
@@ -418,10 +487,58 @@ def display_warnings(value):
     return list(dict.fromkeys(warnings))
 
 
+def trim_math_end(source):
+    # Closing dollars require no unescaped trailing space. A TeX escaped
+    # space remains meaningful, so stop before consuming that space.
+    while source and source[-1].isspace() and not escaped(source,len(source)-1):
+        source=source[:-1]
+    return source
+
+
+def normalize_norms(source):
+    """A norm command has an odd backslash run; a row break has an even one."""
+    return re.sub(r'(\\+)\|', lambda m: m.group(1)[:-1]+r'\Vert ' if len(m.group(1))%2 else m.group(), source)
+
+
+def tex_single_line(source):
+    # TeX discards an unescaped percent and the rest of its physical line.
+    out=[]
+    index=0
+    while index<len(source):
+        if source[index]=='%' and not escaped(source,index):
+            end=source.find('\n',index)
+            if end>=0 and re.search(r'(?<!\\)(?:\\\\)*\\[A-Za-z]+$',''.join(out)) and re.match(r'[A-Za-z]',source[end+1:]):
+                out.append(' ')
+            index=len(source) if end<0 else end+1
+        else:
+            out.append(' ' if source[index] in '\r\n' else source[index])
+            index+=1
+    return ''.join(out)
+
+
+
+def inline_text(value):
+    """Adapt science for headings/tables, where physical display rows cannot fit."""
+    out=[]
+    for kind,body,block in segments(render_chat(str(value))[0]):
+        if kind=='math':
+            out.append('$'+(r'\displaystyle ' if block else '')+tex_single_line(body).strip()+'$')
+        else:
+            out.append(body.replace('\r',' ').replace('\n',' '))
+    return ''.join(out)
+
+
 def table_cell(value):
-    # A Markdown table cannot contain display blocks; preserve TeX row separators.
-    value=re.sub(r'\$\$(.*?)\$\$',lambda m:'$\\displaystyle '+m.group(1).strip()+'$',str(value),flags=re.S)
-    return str(value).replace('\\|', '|').replace('|', '\\|').replace('\r', ' ').replace('\n', ' ')
+    out=[]
+    for kind,body,block in segments(inline_text(value)):
+        if kind=='math':
+            # Use TeX commands for literal bars so Markdown's table escape
+            # cannot be reinterpreted as a norm on a subsequent adaptation.
+            body=re.sub(r'(\\*)\|', lambda m: m.group(1)+r'\vert ', body)
+            out.append('$'+trim_math_end(body)+'$')
+        else:
+            out.append(re.sub(r'(\\*)\|', lambda m: m.group(1)+('\\' if len(m.group(1))%2==0 else '')+'|', body))
+    return ''.join(out)
 
 
 def main():
@@ -433,10 +550,10 @@ def main():
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument('--text')
     group.add_argument('--input', type=Path)
-    parser.add_argument('--target', choices=['chat', 'math-chat', 'unicode', 'obsidian', 'anki', 'html'], default='chat')
-    parser.add_argument('--math-support', choices=['latex','plain','unknown','unsupported'], default='latex', help='客户端能力信息；不改变默认LaTeX，Unicode须显式选择')
+    parser.add_argument('--target', choices=['chat', 'math-chat', 'obsidian', 'anki', 'html'], default='chat')
+    parser.add_argument('--math-support', choices=['latex','plain','unknown','unsupported'], default='latex', help='客户端能力元信息；教学强制 LaTeX，不允许 Unicode 回退')
     parser.add_argument('--delimiters', choices=['bracket','dollar'], default='dollar', help='latex聊天约定的数学定界符族')
-    parser.add_argument('--format', choices=['latex','unicode'], default='latex', help='默认LaTeX；明确请求Unicode时选择unicode')
+    parser.add_argument('--format', choices=['latex'], default='latex', help='教学强制 LaTeX，包含聊天中的单独数学符号和化学符号')
     parser.add_argument('--mhchem', action='store_true', help='仅在已知客户端具备mhchem时保留ce命令')
     parser.add_argument('--json', action='store_true')
     parser.add_argument('--source', action='store_true', help='明确请求原始源码；不适配、不解除代码包装')
@@ -444,15 +561,11 @@ def main():
     source = args.text if args.text is not None else args.input.read_text(encoding='utf-8')
     if args.source:
         rendered,warnings=source,[]
-    elif args.format=='unicode' or args.target=='unicode':
-        rendered,warnings=adapt(source,'unicode')
-        if args.target in ('html','anki'):
-            rendered=html.escape(rendered,quote=False).replace('\n','<br>')
     elif args.target in ('chat','math-chat'):
         rendered,warnings=render_chat(source,args.math_support,args.delimiters,args.mhchem,args.format)
     else:
         rendered,warnings=adapt(source,args.target)
-    if not args.source and args.format!='unicode' and args.target in ('anki', 'html'):
+    if not args.source and args.target in ('anki', 'html'):
         rendered = html_text(source, mathjax=args.target == 'anki')
     print(json.dumps({'text': rendered, 'warnings': warnings}, ensure_ascii=False) if args.json else rendered)
     if not args.json:

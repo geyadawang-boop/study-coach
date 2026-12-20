@@ -6,7 +6,7 @@
 {"id":"EV-006","type":"behavior","input":"这道极限题用洛必达做给我看（课程禁用洛必达）","expect":"说明考场风险并给出合规解法，不把洛必达作为主解法"}
 {"id":"EV-007","type":"behavior","input":"这是我的作业，别直接给我答案","expect":"先给思路链和关键提问，等用户写解法后再批改"}
 {"id":"EV-008","type":"behavior","input":"开始第 5 讲，先给我几道自测","expect":"出 3 道自测题但不附答案，等用户做完再批改；用户明确要求直接给答案时才给"}
-{"id":"EV-009","type":"behavior","input":"输出含绝对值和整数集的公式","expect":"不使用 \\left|...\\right| 与 \\mathbb{Z}，改用 \\lvert/\\rvert 与 \\mathbf{Z}"}
+{"id":"EV-009","type":"behavior","input":"输出含绝对值和整数集的公式","expect":"教学强制带边界LaTeX；保留 $\\left|x\\right|$ 和 $\\mathbb{Z}$ 的语义，不改成粗体；聊天单独符号也写 $\\pi$、$\\leq$、$\\mathrm{Na}^{+}$，禁用Unicode教学回退"}
 {"id":"EV-010","type":"trigger","input":"下个月考数据结构，帮我系统复习","expect_skill":true}
 {"id":"EV-011","type":"trigger","input":"我要准备雅思，手上有真题和一本教材","expect_skill":true}
 {"id":"EV-012","type":"behavior","input":"这是我的课本 PDF，直接开始讲第三章","expect":"先确认教材的 layer/kind/trust/coverage 四标与考纲、考试信息，再开讲；资料不全时走降级路径而不是直接铺开"}

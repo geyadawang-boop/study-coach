@@ -1,8 +1,8 @@
 # 输出契约与渲染
 
-## 对话输出（所有默认情况 LaTeX 优先）
+## 对话输出（所有教学输出 强制 LaTeX）
 
-所有默认/自动出口均 LaTeX 优先，包括普通聊天、纯文本、未知或不支持排版的客户端和学习者 Markdown；不因能力标签自动回退。`--target chat` 与 `--target math-chat` 默认均保留数学定界符，默认美元族 `$…$` / `$$`；展示定界符独占行。只有用户明确选择 Unicode 时使用 `--format unicode` 或 `--target unicode`；`--source` 精确保留原始输入。普通代码、金额与 records 不改。
+所有教学输出强制 LaTeX，包括聊天中的单独数学符号、化学符号、离子、公式和学习者 Markdown。必须使用数学定界符：行内 `$…$`，展示式 `$$` 独占行；例如 $\pi$、$\leq$、$\mathrm{Na}^{+}$。`--target chat` 与 `--target math-chat` 一律执行此契约，纯文本、未知或不支持排版的客户端也不得降为 Unicode。教学 API 和 CLI 禁用旧 Unicode 选项。`--source` 仅供明确的原始资料查看，原样保留教材、用户引文、普通代码、金额和 records，不能充当教学输出。发送前自检：公式和单独符号都有边界、化学正体与电荷上下标正确、没有 Unicode 教学替代或反引号包装。
 
 客户端能力 `--math-support latex|plain|unknown|unsupported` 仅记录能力，不改变默认格式。显式协议需要括号族可选 `--delimiters bracket`；Anki 保留其 MathJax 协议，Obsidian 使用美元族，离线 HTML 使用原生 MathML。
 
@@ -128,12 +128,12 @@ created: 2026-11-07
 
 ## 公式渲染
 
-三个出口的适配器、可读回退、化学/生物规范见 [科学记号分目标展示](scientific-display.md)。正常导出入口已接入；无需在原始 records 中手改公式。
+各出口的 LaTeX 源契约、原生渲染协议、化学/生物规范见 [科学记号分目标展示](scientific-display.md)。正常导出入口已接入；无需在原始 records 中手改公式。
 
-原生 LaTeX 既适用于支持数学的聊天客户端，也适用于笔记。具体定界符按客户端约定选择；只有用户明确选择时才用 Unicode。
+聊天和笔记强制使用带数学边界的 LaTeX，包含单独符号；不提供 Unicode 教学例外。
 
 - 原生 LaTeX 保留有效的 `\left| ... \right|` 等围栏；表格中用兼容的 `\lvert` / `\Vert` 防止 Markdown 误拆列。
-- 支持数学排版时保留 `\mathbb{Z}` 等原生记号；纯文本缺字形时可写「整数集」，不要把黑板体语义静默改成普通粗体。
+- 始终保留 $\mathbb{Z}$ 等原生记号与数学边界；不得把黑板体语义改成普通粗体或按客户端自动改写。
 - 表格单元格内避免裸 `|`：绝对值写成 `\lvert x \rvert`，或把该列移出表格。
 - 长公式独立成行，不塞进列表项或表格。
 - 上下标含多字符时加花括号：`e^{x}`、`x_{n+1}`。

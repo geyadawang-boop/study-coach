@@ -1,3 +1,5 @@
+> 历史版本记录；旧格式和选项不代表当前教学契约。当前全部教学内容强制使用带边界 LaTeX，见 [现行契约](output-contract.md)。
+
 # v5.7.6 — 默认始终 LaTeX 优先
 
 普通聊天、纯文本、未知或不支持排版的客户端及学习者 Markdown 默认均保留 LaTeX，不再按客户端能力自动转为 Unicode。`chat` 与 `math-chat` 默认美元定界符；展示式独占行。Unicode 仅通过明确的 `--format unicode` / `--target unicode` 选择，`--source` 原样保留。

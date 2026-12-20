@@ -1,3 +1,5 @@
+> 历史版本记录；旧格式和选项不代表当前教学契约。当前全部教学内容强制使用带边界 LaTeX，见 [现行契约](output-contract.md)。
+
 # v5.7.5 LaTeX 优先聊天与范围修复
 
 新增正常数学聊天入口 --target math-chat，单独使用即输出带真正数学定界符的 LaTeX。按用户偏好和客户端能力选择，旧 --target chat 保持纯文本兼容；可选美元定界符、能力标记和 mhchem，明确 --source 保持原输入。合法 aligned、underbrace 等原生数学不受 Unicode 转换器支持范围限制。展示定界符与相邻正文独立成行。

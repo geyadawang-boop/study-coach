@@ -61,7 +61,7 @@
 ## cards.jsonl
 
 ```json
-{"schema":1,"id":"CARD-0007","ts":"2026-11-07","type":"步骤","title":"0/0 型极限含根式","signal":["分子分母含根号","x→0"],"method":"有理化 + 等价无穷小","steps":["有理化","整理为乘积","等价替换"],"boundary":"根号内为负或 x→∞ 时改用倒代换","evidence":["TP-2024A-Q3"],"errors":["ERR-0012"],"parent":null,"status":"hypothesis"}
+{"schema":1,"id":"CARD-0007","ts":"2026-11-07","type":"步骤","title":"0/0 型极限含根式","signal":["分子分母含根号","$x\\rightarrow0$"],"method":"有理化 + 等价无穷小","steps":["有理化","整理为乘积","等价替换"],"boundary":"根号内为负或 $x\\rightarrow\\infty$ 时改用倒代换","evidence":["TP-2024A-Q3"],"errors":["ERR-0012"],"parent":null,"status":"hypothesis"}
 ```
 
 规则：
@@ -80,7 +80,7 @@
 ```markdown
 | 知识点 | 考纲要求 | 前置 | 状态 | 证据 |
 | --- | --- | --- | --- | --- |
-| 洛必达法则 | 掌握 | 极限四则运算；0/0 与 ∞/∞ 判型 | L2 | EVT-000031 |
+| 洛必达法则 | 掌握 | 极限四则运算；$0/0$ 与 $\infty/\infty$ 判型 | L2 | EVT-000031 |
 | 泰勒公式 | 掌握 | 高阶导数；等价无穷小 | 未讲 | - |
 ```
 

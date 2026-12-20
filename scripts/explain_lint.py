@@ -36,6 +36,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from scientific_text import teaching_latex_issues
 
 SOLUTION = [
     ("题目", ("题目", "题面")),
@@ -51,7 +52,7 @@ BANNED = ("显然", "易得")
 NUMERIC_WORDS = ("数值", "验算", "特殊值")
 EVIDENCE_WORDS = ("证据", "核对", "评分点")
 VERIFY_WORDS = NUMERIC_WORDS + EVIDENCE_WORDS + ("验证",)
-NUMERIC_MARKS = re.compile(r"(≈|代入|取点|端点)")
+NUMERIC_MARKS = re.compile(r"(≈|\\approx|代入|取点|端点)")
 
 
 def verify_head_words(policy: str) -> tuple[str, ...]:
@@ -286,6 +287,7 @@ def run(text: str, level: str, require_frontmatter: bool,
 
     missing = [item for name, result in levels.items()
                for item in result["missing"]]
+    missing.extend(teaching_latex_issues(text))
     if require_frontmatter:
         missing.extend(frontmatter_missing(text))
 
