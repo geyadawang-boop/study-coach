@@ -3049,6 +3049,19 @@ def check_integration_regressions(root: Path) -> list[dict]:
     return []
 
 
+def check_kb_location(root: Path) -> list[dict]:
+    proc = subprocess.run([sys.executable,str(root/'scripts/test_kb_location.py')],
+                          capture_output=True,text=True,encoding='utf-8',errors='replace')
+    out=[finding('error',proc.stdout+proc.stderr)] if proc.returncode else []
+    for rel in ('SKILL.md','README.md','references/knowledge-base.md','知识库模板/README.md'):
+        text=(root/rel).read_text(encoding='utf-8')
+        if 'kb_location.py' not in text or '持久' not in text:
+            out.append(finding('error',f'{rel} 缺持久学习库选择说明'))
+        if '默认在工作目录建 `学习库/`' in text or 'cp -r 知识库模板 学习库' in text:
+            out.append(finding('error',f'{rel} 仍推荐相对或临时建库'))
+    return out
+
+
 def check_scientific_display(root: Path) -> list[dict]:
     proc = subprocess.run([sys.executable, str(root / "scripts/test_scientific_rendering.py")],
                           capture_output=True, text=True, encoding="utf-8", errors="replace")
@@ -3056,6 +3069,7 @@ def check_scientific_display(root: Path) -> list[dict]:
 
 
 CHECKS = {
+    "kb_location": lambda root, kb: check_kb_location(root),
     "scientific_display": lambda root, kb: check_scientific_display(root),
     "integration_regressions": lambda root, kb: check_integration_regressions(root),
     "layout": lambda root, kb: check_layout(root),

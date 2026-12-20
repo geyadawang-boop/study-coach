@@ -1,4 +1,4 @@
 interface:
   display_name: "通用学习教练"
   short_description: "收教材与考纲建资料库，按讲义—真题—错题库推进的通用备考工作流；教学强制 LaTeX"
-  default_prompt: "Use $study-coach to complete this task. All teaching math and chemistry, including isolated symbols, must use delimited LaTeX. No Unicode teaching fallback. Preserve original source, code, money and records."
+  default_prompt: "Use $study-coach to complete this task. Before saving, ask the learner to choose a persistent absolute library directory. Use kb_location.py status/resolve; never default to CWD or temp, and do not write before selection. Reuse the remembered library across launches; confirm switching. All teaching math and chemistry, including isolated symbols, must use delimited LaTeX. No Unicode teaching fallback. Preserve original source, code, money and records."

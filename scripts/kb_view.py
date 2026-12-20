@@ -17,6 +17,7 @@ import sys
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from kb_location import selected_or_explicit, LocationError
 from scientific_text import table_cell, adapt
 from record_time import review_order, on_or_before
 
@@ -349,10 +350,14 @@ def render_snapshot(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--kb", default=".", help="备考工作目录（含 records/ 与 views/）")
+    parser.add_argument("--kb", help="明确指定学习库；省略时使用已确认的持久库，未选则退出")
     args = parser.parse_args()
 
-    kb = Path(args.kb)
+    try:
+        kb = selected_or_explicit(args.kb)
+    except (LocationError, OSError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
     if not kb.is_dir():
         print(f"kb not found: {kb}", file=sys.stderr)
         return 2

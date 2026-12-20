@@ -195,6 +195,11 @@
       "id": "scientific_display",
       "level": "error",
       "desc": "强制LaTeX教学API和CLI、单独科学符号、标准TeX化学、表格/Anki/离线协议、代码金额和records保护、回归及SR迁移"
+    },
+    {
+      "id": "kb_location",
+      "level": "error",
+      "desc": "持久学习库先询问并明确选择，状态只读、跨启动绝对路径不依赖CWD、配置和库拒绝临时/缓存/链接路径，空库初始化可重试且既有目录身份保留，接入不改记录、缺失不重建、隐式导出不落CWD"
     }
   ]
 }

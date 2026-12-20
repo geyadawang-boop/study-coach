@@ -16,8 +16,10 @@ from __future__ import annotations
 import argparse
 import html
 import json
+import sys
 from datetime import datetime
 from pathlib import Path
+from kb_location import selected_or_explicit, LocationError
 from scientific_text import html_text, adapt
 
 
@@ -266,7 +268,7 @@ def as_html(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--kb", default=".", help="备考工作目录")
+    parser.add_argument("--kb", help="明确指定学习库；省略时使用已确认的持久库，未选则退出")
     parser.add_argument("--out", help="输出文件；默认写 views/习题册.md|html")
     parser.add_argument("--format", choices=("md", "html"), default="md")
     parser.add_argument("--concept", help="只导出命中该关键词的题卡")
@@ -274,7 +276,11 @@ def main() -> int:
     parser.add_argument("--max", type=int, help="每部分最多导出多少条")
     args = parser.parse_args()
 
-    kb = Path(args.kb)
+    try:
+        kb = selected_or_explicit(args.kb)
+    except (LocationError, OSError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
     cards, errors, skipped = build(kb, args.concept, args.errors_only, args.max)
     if skipped:
         print(f"警告：跳过 {skipped} 行无法解析的记录", file=sys.stderr)
