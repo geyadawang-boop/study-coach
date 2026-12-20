@@ -243,7 +243,7 @@ Skill 会先收「主教材 / 考纲 / 考试信息」三件套，再按三层�
 | 导出 Anki TSV | `python scripts/export_anki.py --kb "$KB"` | `views/anki-cards.tsv`，GUID 去重，无需 AnkiConnect |
 | 开场摘要 | `python scripts/session_digest.py --kb "$KB"` | ≤ 2000 字续接摘要，不读整篇笔记 |
 
-模板自带一条完整链路：`DOC-0001` 资料、`LEC-001` 讲义、`CARD-0001` 卡片、`ERR-0001` 错题、`CONF-0001` 困惑、`EVT-000001` 事件。实测 `kb_health` 输出 `errors=0 warnings=0 infos=0`，索引 6 篇文档、24 个切块。
+模板自带一条完整链路：`DOC-0001` 资料、`LEC-001` 讲义、`CARD-0001` 卡片、`ERR-0001` 错题、`CONF-0001` 困惑、`EVT-000001` 事件。该链路用于合成验收，体检提示和索引切块数量以当前脚本实际输出为准。
 
 ## 目录结构
 
@@ -252,7 +252,7 @@ study-coach/
 ├── SKILL.md                 # 技能入口：触发语、主循环、硬规则、完成标准
 ├── package.json             # npm pack 清单，version 与 git tag 对齐
 ├── checks.json              # 42 项验收清单
-├── references/              # 9 份协议文档 + capabilities.json（32 项能力契约）
+├── references/              # 协议、会话隔离与主动回忆说明 + capabilities.json
 │   ├── source-layers.md     # 资料分层、冲突裁决、缺口检测
 │   ├── lecture-and-drill.md # 九步讲义循环、七段讲题、三层追问
 │   ├── solution-research.md # 解法检索、多解对比、来源与降级
@@ -262,11 +262,11 @@ study-coach/
 │   ├── output-contract.md   # 输出模板、公式渲染、引用规则
 │   ├── research.md          # 检索、引用回指、失败降级
 │   └── tech-stack.md        # 选型、依赖、升级触发条件
-├── scripts/                 # 27 个可执行脚本
+├── scripts/                 # 标准库 CLI、共享模块与合成回归
 ├── subjects/calculus/       # 学科插件：考纲、渲染、题型、误解库、术语、验证策略
 ├── subjects/history/        # 文科插件：史料对应、时空定位、因果链、评分点（verify: evidence）
 ├── 知识库模板/              # 仅供验收的样例库，含示例讲义与记录；真实库由位置入口建空骨架
-├── evals/                   # 27 条行为用例、29 条检索、16 条跨学科改写、54 条路由、20 个 fixture
+├── evals/                   # 行为、检索、跨学科改写、路由回归与合成 fixtures
 ├── npm/bin/study-coach.js   # 零依赖安装器：install / doctor
 └── agents/openai.yaml       # Agent 接口描述
 ```
@@ -279,11 +279,11 @@ study-coach/
 python scripts/run_checks.py --skill-root .
 # passed=41 failed=0 skipped=1     ← skipped 是 kb_health，未指定 --kb 不体检
 
-python scripts/run_checks.py --skill-root . --kb <你的学习库>
-# passed=38 failed=0 skipped=1
+python scripts/run_checks.py --skill-root . --kb "<已确认的绝对学习库路径>"
+# passed=42 failed=0 skipped=0（合成模板验收；真实库以输出为准）
 
 python scripts/route.py --eval evals/routing.jsonl
-# top1=53/54 (98%)  top3=54/54 (100%)
+# top1=64/64 (100%)  top3=64/64 (100%)
 ```
 
 未装 PyMuPDF / fsrs 时，相关检查会显式 SKIP，不会假装 PASS。CI 跑两个 job：`checks` 只用标准库覆盖 3.11–3.13，`full-deps` 装齐 fsrs / sympy / pymupdf 后跑同一批检查，避免这三类分支长期只走 SKIP；OCR 检查仍需本机或 CI 另装 RapidOCR。
@@ -293,14 +293,16 @@ python scripts/route.py --eval evals/routing.jsonl
 | 项目 | 数量 / 结果 |
 | --- | --- |
 | 验收检查 | 42 项；带 `--kb` 时 42 PASS，不带时 41 PASS + 1 SKIP |
-| 可执行脚本 | 28 个 |
-| 能力契约 | 32 项，entry/reference 全部指向真实文件 |
+| 脚本与共享模块 | 以 `scripts/` 为准 |
+| 能力契约 | 以 `references/capabilities.json` 为准；entry/reference 均有存在性验收 |
 | 行为评测 | 27 条 |
 | 检索评测 | 29 条真实问法，hybrid hit@5 全中 |
 | 跨学科改写 | 16 条（calculus + history），字面 hybrid hit@3 12/16，MRR 0.677 |
 | 真实语义检索 | `BAAI/bge-small-zh-v1.5`（512 维）hit@3 14/16，MRR 0.812 |
-| 路由回归 | top1 98%（53/54），top3 100% |
-| 模板学习库体检 | `errors=0 warnings=0 infos=0` |
+| 路由回归 | top1 / top3 均为 64/64；含主动回忆与缺大纲的考试范围校准 |
+| 模板学习库体检 | 无 error；老化等提示随检查日期变化，以实际输出为准 |
+
+下面的语义检索数字是既有固定语料的历史测量，本轮未重新下载模型或复跑语义分支；不能当作本次新增队列的效果证明。
 
 跨学科改写用 `subjects/calculus` + `subjects/history` 共 11 篇文档、63 个切块，问法全部是口语化改写而不是原文关键词。四组对比：
 
@@ -337,7 +339,7 @@ python scripts/route.py --eval evals/routing.jsonl
 - 第二个学科包 `subjects/history` 只是中国古代史与近代史的默认范围模板，用来证明验证策略能跨学科下沉，不是完整历史教材。误解库证据未补齐时标 `[待补证据]`，补齐后要求教材版本+页码或史料版本+卷次；考点分布默认不给百分比，给出时必须附考试体系、样本量、来源与统计依据。
 - 跨学科改写评测只有 16 条、语料 11 篇文档，不能当成教材级检索质量证明；真实嵌入模型需本机下载，CI 只跑字面基线。
 - OCR 与多栏切题的 bbox 需要模型复核，低置信内容标「待核」，不自动猜。
-- 路由 top1 为 98%：个别说法（如「只给范围没给大纲」）会先命中讲义入口，但 top3 能兜住。
+- 路由是有界词义与示例匹配；当前 64 条回归全中，已覆盖缺大纲的范围校准与主动回忆。新说法仍可能误匹配，不能把回归全中当任意自然语言准确率。
 - 外部检索依赖网络，超时后显式降级，不会静默卡住。
 - 上下文只能浓缩、不能回收：长会话最终仍会被压缩，所以状态必须落到 `progress.md` 与 `records/`，不靠上下文记忆。
 - StackExchange 只作验算与反例来源，中文题干需先译成英文关键词；它不是考纲依据，也不做首选检索源。
