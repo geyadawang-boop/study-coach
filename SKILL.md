@@ -1,6 +1,6 @@
 ---
 name: study-coach
-description: "通用备考与学习教练，适用于任何有教材和考试的学科（数学、物理、化学、计算机、语言、资格考试）。首次使用先收教材、考纲、真题，按 layer/kind/trust/coverage 四标建立资料库并检测缺口；随后按「诊断—讲—例—练—测—退出票」逐讲推进，用真题带练暴露问题，把错误沉淀成可检索卡片。当用户说复习、备考、刷题、讲题、错题、考纲、真题、模拟卷、学习计划、知识点梳理，或说「要考试了帮我准备」「这道题不会」「帮我安排复习」「导入这份试卷」时触发。All teaching output, including isolated math and chemistry symbols in chat, must use delimited LaTeX; no Unicode fallback. Use when the user asks for exam preparation, tutoring, practice problems, mistake review, syllabus alignment, past-paper analysis, or study planning for any subject."
+description: "通用备考与学习教练，适用于任何有教材和考试的学科（数学、物理、化学、计算机、语言、资格考试）。首次写入前必须询问并确认持久学习库绝对路径，禁止使用 temp、TRAE 临时目录或当前目录默认建库；未选择仍可讲题但不写学习记录。随后收教材、考纲、真题，按 layer/kind/trust/coverage 四标建立资料库并检测缺口；随后按「诊断—讲—例—练—测—退出票」逐讲推进，用真题带练暴露问题，把错误沉淀成可检索卡片。当用户说复习、备考、刷题、讲题、错题、考纲、真题、模拟卷、学习计划、知识点梳理，或说「要考试了帮我准备」「这道题不会」「帮我安排复习」「导入这份试卷」时触发。All teaching output, including isolated math and chemistry symbols in chat, must use delimited LaTeX; no Unicode fallback. Use when the user asks for exam preparation, tutoring, practice problems, mistake review, syllabus alignment, past-paper analysis, or study planning for any subject."
 ---
 
 # 通用学习教练
@@ -9,9 +9,19 @@ description: "通用备考与学习教练，适用于任何有教材和考试的
 
 学科差异不写在主循环里，全部下沉到 `subjects/<学科>/`。主循环、存储、检索、复习调度对所有学科一致。
 
+## 学习库位置：先询问，再写入
+
+每次启动先调用安装目录中的 `scripts/kb_location.py status --json`（只读，无文件创建）。未选择时，必须询问「学习库想长期保存在什么位置？」可建议家目录下 `Documents/StudyCoach/<学科>` 或用户自选持久盘；建议不是授权，不选不创建、不写笔记/记录，仍可直接讲题。
+
+用户确认绝对路径后，首次新建使用 `python <Skill绝对目录>/scripts/kb_location.py select "<已确认的绝对学习库路径>" --create --json`；接入已有库去掉 `--create`，保留所有原数据。也允许已存在的空目录；普通非空文件夹请另选独立子目录。首次空库不复制模板里的示例讲义、卡片或复习状态。
+
+后续跨启动使用 `resolve` 读回已确认的绝对路径；配置固定保存在家目录 `.config/study-coach/location.json`，不随 CWD 改变，工具统一传这个绝对 `--kb`，不得改回相对路径。开场显示当前库；换学科或接入另一库先说明当前选择并问用户是否换库，明确选择才再运行 `select`，不静默混库。
+
+TEMP/TMP、TRAE CN 临时/缓存目录、相对路径、符号链接或目录联接指向临时区均拒绝。已选库丢失、被替换、无权限、配置损坏时停止写入并说明原因；不重建、不回退 CWD。旧临时库只给无损迁移指引，未经选择不自动搬动、覆盖或清空；详见 `references/knowledge-base.md`。
+
 ## 第一次使用：先收资料，再开讲
 
-第一次对话不直接讲题，先要三样东西。只在缺失会改变结果时追问，答不全就用占位继续，不能卡住。
+建立完整备考流程时先收三样资料；写入前先确认持久库位置。用户未选位置仍可讲题，内容不落盘。只在缺失会改变结果时追问，答不全就用占位继续，不能卡住。
 
 | 必问 | 具体要什么 | 缺失时怎么办 |
 | --- | --- | --- |
@@ -149,11 +159,12 @@ description: "通用备考与学习教练，适用于任何有教材和考试的
 | 查询每个能力的输入/输出/失败态 | `references/capabilities.json` |
 | 需要固定输出格式与渲染检查 | `references/output-contract.md` |
 | 选型、依赖、何时升级换实现 | `references/tech-stack.md` |
+| 选择持久学习库 / 查看当前库 / 换库 | `scripts/kb_location.py`（`status` / `resolve` 只读，`select` 显式选择）；`references/knowledge-base.md` |
 | 体检学习库 / 跑 skill 验收 | `scripts/kb_health.py`、`scripts/run_checks.py` |
 
 ## 状态与产物
 
-默认在工作目录建 `学习库/`；用户指定目录时以用户为准。
+仅在用户明确确认的持久绝对目录保存学习库；使用 `scripts/kb_location.py` 记住选择，禁止默认在工作目录或 temp 建库。下列树形的「学习库/」仅为结构名称，不是相对建库命令。
 
 ```text
 学习库/
@@ -208,4 +219,4 @@ description: "通用备考与学习教练，适用于任何有教材和考试的
 - 学情快照能反映到期复习、未闭环错题与近 7 天事件，不报无证据的掌握度。
 - 模拟卷按真实题型与时限完成，错题已回填知识库；组卷先用 `mock_paper.py` 固化原卷结构与逐步 rubric，不自创分值。
 - 未覆盖或未验证的内容明确标注，不把"讲过"当成"掌握"。
-- `python scripts/kb_health.py 学习库` 无 error；交付前 `python scripts/run_checks.py --skill-root . --kb 学习库` 全 PASS（全 PASS 是格式与工程门禁，不等于学科正确率）。
+- `python scripts/kb_health.py "<已确认的绝对学习库路径>"` 无 error；交付前 `python scripts/run_checks.py --skill-root . --kb "<已确认的绝对学习库路径>"` 全 PASS（全 PASS 是格式与工程门禁，不等于学科正确率）。

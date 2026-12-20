@@ -27,6 +27,12 @@ from pathlib import Path
 
 INTENTS = [
     {
+        "id": "kb-location",
+        "entry": "scripts/kb_location.py",
+        "phrases": ["知识库默认放在temp容易丢失，想自选储存位置", "学习库保存在哪里，先选持久目录", "换个学科学习库，不要混到原来的库", "重启后记住已选学习库路径", "已有临时学习库怎么无损迁移"],
+        "keys": ["持久", "temp", "储存", "换库", "位置", "临时"],
+    },
+    {
         "id": "source-layers",
         "entry": "references/source-layers.md",
         "phrases": [

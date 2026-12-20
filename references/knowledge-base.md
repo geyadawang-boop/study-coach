@@ -11,6 +11,28 @@
 
 **两条铁律**：`views/` 不手改；`.index/` 丢了不影响任何数据。
 
+## 持久位置与换库
+
+首次保存前必须先询问用户位置，可建议家目录 `Documents/StudyCoach/<学科>`，也可选择持久数据盘。建议路径不自动创建；不选择则不写笔记、记录或用户配置，仍可讲题。安装后的 Python 入口是 `<Skill绝对目录>/scripts/kb_location.py`。
+
+- `status --json`：只读查看当前库或待选择状态；不会探测写入临时文件，不创建配置/目录。
+- `select "<已确认的绝对学习库路径>" --create --json`：用户明确选择后创建空骨架，也允许已有空目录，保留该目录身份和权限。
+- `select "<已有学习库的绝对路径>" --json`：接入已有学习库，保持其记录原样；不补写或覆盖内容。
+- `resolve` / `resolve --json`：取回已选择绝对路径；失败退出 2，禁止以 CWD 顶替。
+
+选择保存在家目录 `.config/study-coach/location.json`，不跟随当前目录；配置本身也不能在 temp。系统 TEMP/TMP、完整名称 temp/tmp、TRAE CN 临时/缓存目录以及链接/目录联接到临时区都拒绝；相对路径拒绝。`templates`、`temperature` 不是临时目录。
+
+开场先显示当前库。新学科可新选独立库；问清「沿用当前库还是换库」，用户明确决定后才 `select`。旧库保留，不混合也不删除。已选目录缺失、被替换、无权限或配置损坏时停止写入，修复或明确换库后继续，不在空目录偷偷重建。状态只读；明确的测试 fixture、只读检查和导出仍可显式传 `--kb`，不会更改全局选择。
+
+### 旧临时库的无损迁移
+
+1. 先告知旧库在临时目录、当前选择与风险，询问要长期保存到哪里；未经选择不自动移动、覆盖或清空。
+2. 用户选定一个新的空持久目录后，先备份旧库，再**复制**整个库（含 records、notes、fig、progress 与隐藏状态）；不要只复制 views 或模板。保留旧库和备份，目标存在数据时停下，另选目录。
+3. 对比文件数量、大小或哈希，运行 `kb_health.py "<新库绝对路径>"` 验证。脚本未提供自动迁移，不会搬运用户数据。
+4. 用户确认副本完整后运行 `kb_location.py select "<新库绝对路径>"` 接入，再 `resolve` 核对当前选择。不要未经用户要求清理旧库；已选库失踪应恢复或重新明确选择。
+
+后文命令的 `$KB` 均指成功执行 `resolve` 得到的绝对路径，含空格时必须加引号；从未选库时不得执行写入工具。Bash 可用 `KB="$(python "$SkillRoot/scripts/kb_location.py" resolve)" || exit 1`，PowerShell 必须检查 `$LASTEXITCODE` 后再继续。
+
 ## 目录
 
 ```text
@@ -149,13 +171,13 @@
 
 ```text
 # 看所有卡的到期与逾期
-python scripts/review_schedule.py --kb 学习库
+python scripts/review_schedule.py --kb "$KB"
 
 # 问“下次评 3 分会排到哪天”；--record 追加一条 REV 并写回 due
-python scripts/review_schedule.py --kb 学习库 --grade CARD-0007:3 --record
+python scripts/review_schedule.py --kb "$KB" --grade CARD-0007:3 --record
 
 # 显式时间（可省略，省略时用真实当前时间）
-python scripts/review_schedule.py --kb 学习库 --grade CARD-0007:3 --at 2026-11-08T18:30:00+08:00 --record
+python scripts/review_schedule.py --kb "$KB" --grade CARD-0007:3 --at 2026-11-08T18:30:00+08:00 --record
 ```
 
 调度器每次从 `records/reviews.jsonl` 按 UTC 真实时刻、REV 编号顺序重建截至 `--at` 的状态，不另存黑箱；`--engine ladder` 或未装 `fsrs` 时退回下表，字段完全一致。`--record` 不传 `--at` 时写当前真实时间；显式传时间则原样保留偏移，同一天多次复习不会合并。`--at` 只给日期时按 `STUDY_COACH_TZ`（IANA 名称，未设则本机时区）的 09:00 解释；旧记录只有日期时也按同样规则兼容回放。`interval_days` 取整天、`due` 保留日期供视图兼容，新记录另存完整偏移的 `due_at`。FSRS 禁用随机扰动，重放优先恢复已存到期时间；旧 `due` 仅锚定本地日期，时分沿用确定性回放，避免把晚间分钟学习步改到当天 09:00。阶梯回放同样尊重已存到期日期。旧记录缺 `engine` 按 FSRS 正常回放。
@@ -183,32 +205,32 @@ python scripts/review_schedule.py --kb 学习库 --grade CARD-0007:3 --at 2026-1
 
 ```text
 # 渲染卡片与错题视图，同时生成 views/双链反查.md
-python scripts/kb_view.py --kb 学习库
+python scripts/kb_view.py --kb "$KB"
 
 # 复习排期（FSRS 回放；--engine ladder 可对照四档阶梯）
-python scripts/review_schedule.py --kb 学习库 --json
+python scripts/review_schedule.py --kb "$KB" --json
 
 # 困惑点排行
-python scripts/kb_stats.py 学习库/records/confusions.jsonl \
-  --output 学习库/views/高频困惑点统计.md --top 15
+python scripts/kb_stats.py "$KB/records/confusions.jsonl" \
+  --output "$KB/views/高频困惑点统计.md" --top 15
 
 # 建索引（Markdown 是内容真相，索引只是缓存）
-python scripts/kb_index.py build 学习库 --db 学习库/.index/index.db
-python scripts/kb_index.py search 学习库/.index/index.db "洛必达 适用条件" --top 5
-python scripts/kb_index.py search 学习库/.index/index.db "洛必达" --mode vector
-python scripts/kb_index.py eval 学习库/.index/index.db evals/retrieval.jsonl --top 5
+python scripts/kb_index.py build "$KB" --db "$KB/.index/index.db"
+python scripts/kb_index.py search "$KB/.index/index.db" "洛必达 适用条件" --top 5
+python scripts/kb_index.py search "$KB/.index/index.db" "洛必达" --mode vector
+python scripts/kb_index.py eval "$KB/.index/index.db" evals/retrieval.jsonl --top 5
 
 # 可选语义检索：先建嵌入缓存，再用 semantic / hybrid 第三路
-python scripts/kb_index.py embed 学习库/.index/index.db
-python scripts/kb_index.py search 学习库/.index/index.db "未定式怎么处理" --mode semantic
+python scripts/kb_index.py embed "$KB/.index/index.db"
+python scripts/kb_index.py search "$KB/.index/index.db" "未定式怎么处理" --mode semantic
 
 # 两本教材讲同一内容：语义对齐，不按章节标题对齐
 # 前提：两本书各占知识库下一个第一级目录（如 学习库/甲书/、学习库/乙书/）
-python scripts/book_align.py 学习库/.index/index.db --main 甲书 --other 乙书 \
-  --out 学习库/views/双教材对照.md
+python scripts/book_align.py "$KB/.index/index.db" --main 甲书 --other 乙书 \
+  --out "$KB/views/双教材对照.md"
 
 # 按考点导出可打印习题册（题目区 + 答案区）
-python scripts/export_book.py --kb 学习库 --concept 极限 --format html
+python scripts/export_book.py --kb "$KB" --concept 极限 --format html
 ```
 
 检索结果按路径回读原文，不把片段当引用。
@@ -244,8 +266,8 @@ python scripts/export_book.py --kb 学习库 --concept 极限 --format html
 `01-知识地图.md` 是表，`structure_map.py` 把它渲染成能导航的结构地图：
 
 ```bash
-python scripts/structure_map.py --kb 学习库
-python scripts/structure_map.py --kb 学习库 --strict --json
+python scripts/structure_map.py --kb "$KB"
+python scripts/structure_map.py --kb "$KB" --strict --json
 ```
 
 - 产物是 `views/结构地图.md`：mermaid mindmap + 重难点清单 + 依赖关系表 + 未知区域，手改无效。
@@ -260,8 +282,8 @@ python scripts/structure_map.py --kb 学习库 --strict --json
 `cheatsheet.py` 把卡片的公式、易混点、识别信号与未闭环错题压成一页：
 
 ```bash
-python scripts/cheatsheet.py --kb 学习库
-python scripts/cheatsheet.py --kb 学习库 --format html --max-formulas 6
+python scripts/cheatsheet.py --kb "$KB"
+python scripts/cheatsheet.py --kb "$KB" --format html --max-formulas 6
 ```
 
 - 输出 `views/速查表.md` 与 `views/速查表.html`；HTML 内置 A4 黑白打印样式，浏览器「打印 → 另存为 PDF」即可。
@@ -324,7 +346,7 @@ python scripts/kb_index.py eval /tmp/mixed.db evals/retrieval-paraphrase.jsonl \
 
 ## 初始化（从零开始）
 
-首次使用时建目录与空文件，不预填内容：
+用户确认持久绝对路径后，使用 `kb_location.py select "<已确认的绝对学习库路径>" --create` 建目录与空文件，不复制模板、不预填卡片或示例内容：
 
 ```text
 学习库/
@@ -367,8 +389,8 @@ Obsidian 的双链约定：文件名带 ID（如 `LEC-003-无穷小比较.md`）
 `records/cards.jsonl` 用 `export_cards.py` 导出：
 
 ```bash
-python scripts/export_cards.py --kb 学习库
-python scripts/export_cards.py --kb 学习库 --all --json
+python scripts/export_cards.py --kb "$KB"
+python scripts/export_cards.py --kb "$KB" --all --json
 ```
 
 - 每张卡一个文件：`notes/cards/CARD-0007-<标题>.md`，文件名带稳定 ID；标题改了也不改名，否则 Obsidian 会把同一张卡当成新卡，复习进度清零。
@@ -384,8 +406,8 @@ python scripts/export_cards.py --kb 学习库 --all --json
 不想装 Obsidian 插件时，用 `export_anki.py` 导出 Anki 可导入的 TSV：
 
 ```bash
-python scripts/export_anki.py --kb 学习库
-python scripts/export_anki.py --kb 学习库 --deck "考研::数学" --all --json
+python scripts/export_anki.py --kb "$KB"
+python scripts/export_anki.py --kb "$KB" --deck "考研::数学" --all --json
 ```
 
 - 输出 `views/anki-cards.tsv`，在 Anki 里 `File > Import` 选这个文件，按文件头自动识别分隔符、牌组、笔记类型与标签。
@@ -400,7 +422,7 @@ python scripts/export_anki.py --kb 学习库 --deck "考研::数学" --all --jso
 
 上下文不能回收，只能浓缩：
 
-- 开场跑 `python scripts/session_digest.py --kb 学习库`，默认 ≤ 2000 字，只读 `progress.md` 与 `records/*.jsonl`，不读 `notes/`。
+- 开场跑 `python scripts/session_digest.py --kb "$KB"`，默认 ≤ 2000 字，只读 `progress.md` 与 `records/*.jsonl`，不读 `notes/`。
 - 按摘要里的指针取单篇笔记；不整库读入，也不把上一轮对话当状态存储。
 - 每讲、每卷结束更新 `progress.md` 的五项指针；长会话被压缩后靠它恢复。
 - 单次检索用 `kb_index.py search --top 5`，不要把命中文件整篇读入。

@@ -1,30 +1,14 @@
 # 本地知识库模板
 
-这是 `study-coach` 附带的最小可用学习库。复制成 `学习库/` 后即可开始，不需要从零建目录。
+这是 `study-coach` 附带的验收样例，包含虚构讲义、卡片和事件。它不代表新用户的真实进度；正常首次建库不复制这些示例。
 
-## 用法
+## 用户首次使用
 
-```bash
-# 在 skill 根目录执行：复制模板
-cp -r 知识库模板 学习库
+先询问并确认持久绝对目录，可建议家目录 `Documents/StudyCoach/<学科>`；未选不保存，仍可讲题。禁止默认写入当前工作目录、系统或 TRAE CN 的 temp/缓存。
 
-# 或 Windows PowerShell
-Copy-Item -Recurse 知识库模板 学习库
+使用安装目录中的入口：`python <Skill绝对目录>/scripts/kb_location.py status --json` 只读查看；用户明确选择后用 `select "<已确认的绝对学习库路径>" --create --json` 创建空库，已有库接入时去掉 `--create`。后续用 `resolve` 取回绝对路径并传给工具；配置不随 CWD 改变。换库需明确选择，缺失不自动重建。
 
-# 体检：应输出 errors=0 warnings=0
-python scripts/kb_health.py 学习库
-
-# 生成视图（02-资料清单、题型卡片、易错点汇总、学情快照、双链反查）
-python scripts/kb_view.py --kb 学习库
-
-# 生成高频困惑点统计
-python scripts/kb_stats.py 学习库/records/confusions.jsonl \
-  --output 学习库/views/高频困惑点统计.md
-
-# 建索引（可删可重建）
-python scripts/kb_index.py build 学习库 --db 学习库/.index/index.db
-python scripts/kb_index.py search 学习库/.index/index.db "有理化" --top 5
-```
+只有开发验收明确指定此目录为 fixture 时，才运行 `python scripts/run_checks.py --skill-root . --kb 知识库模板`；这不改变个人库选择。数据位置与无损迁移见 `references/knowledge-base.md`。
 
 ## 目录说明
 
