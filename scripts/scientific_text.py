@@ -34,11 +34,15 @@ def chemistry_text(raw):
         raise Unsupported('ambiguous single-element charge; use explicit ^ charge')
     if re.search(r'\]\d+[+-](?=(?:\((?:aq|s|l|g)\))?(?:$|\s))',raw):
         raise Unsupported('complex ion charge needs explicit ^ charge after ]')
-    # A dot before an integer water-of-crystallization term is an adduct
-    # separator only after a chemical formula, never in 0.5H2O coefficients.
-    hydrate=re.search(r'\.(?=[1-9][0-9]*H2O(?=\s|$|[+]))',raw)
-    if hydrate and re.search(r'[A-Z]',raw[:hydrate.start()]):
-        raw=raw[:hydrate.start()]+'·'+raw[hydrate.end():]
+    if re.search(r'(?:<=>|<->|->|<-)\s*\[', raw):
+        raise Unsupported('annotated chemistry arrow needs mhchem; original source retained')
+    # Markers must be standalone suffixes, never charge/script operators.
+    raw = re.sub(r'(?<=\S)[ \t]+([v^])(?=\s*(?:$|\+\s))',
+                 lambda m: ' ' + ('↓' if m.group(1)=='v' else '↑'), raw)
+    # Restrict hydrate recognition to the current species. Earlier reactants
+    # must not turn a decimal coefficient such as 1.5H2O into an adduct.
+    raw = re.sub(r'([A-Z][A-Za-z0-9()\[\]]*)\.(?=[1-9][0-9]*H2O(?=\s|$|[+]))',
+                 lambda m: m.group(1)+'·', raw)
     text = re.sub(r'\^(?:\{([0-9+-]+)\}|([0-9]*[+-]+|[0-9]+))',
                   lambda m: (m.group(1) or m.group(2)).translate(SUPERSCRIPT), raw)
     text = re.sub(r'_(?:\{([0-9]+)\}|([0-9]+))',
@@ -222,9 +226,9 @@ def adapt(text, target='chat'):
         # mhchem is optional in MathJax hosts. Its readable fallback is portable.
         native = native_math(value)
         value = normalized_math_source(value)
-        value = value.replace('\\|', r'\Vert ')
+        value = normalize_norms(value)
         if target == 'anki' and native:
-            out.append(('\\[' + value.replace('\n', ' ') + '\\]') if block else '\\(' + value + '\\)')
+            out.append(('\\[' + value + '\\]') if block else '\\(' + value + '\\)')
         else:
             out.append(chat_formula(value) if target=='unicode' and warning is None else (re.sub(r'([\\`*_])', r'\\\1', plain) if target=='unicode' else plain))
     return ''.join(out), warnings
@@ -368,9 +372,10 @@ def render_chat(text, math_support='latex', delimiters='dollar', mhchem=False, o
         if value is None:
             value=original
         if delimiters=='dollar':
-            value=value.replace('\\|',r'\Vert ')
+            value=trim_math_end(normalize_norms(value))
             (put_display if block else put)('$$\n'+value.strip()+'\n$$' if block else '$'+value+'$')
         else:
+            value=trim_math_end(value)
             (put_display if block else put)('\\[\n'+value.strip()+'\n\\]' if block else '\\('+value+'\\)')
     return ''.join(out),warnings
 
@@ -395,8 +400,8 @@ def html_text(text, mathjax=False):
         if mathjax:
             body,notices=portable_chemistry(normalized_math_source(value))
             body=value if body is None else body
-            tex = ('\\[' if block else '\\(') + body.replace('\\|', r'\Vert ').replace('\n', ' ') + ('\\]' if block else '\\)')
-            out.append(html.escape(tex, quote=False))
+            tex = ('\\[' if block else '\\(') + normalize_norms(body) + ('\\]' if block else '\\)')
+            out.append(html.escape(tex, quote=False).replace('\n', '&#10;').replace('\r', '&#13;').replace('\t', '&#9;'))
         else:
             from math_display import mathml, MathSyntax
             try:
@@ -418,10 +423,56 @@ def display_warnings(value):
     return list(dict.fromkeys(warnings))
 
 
+def trim_math_end(source):
+    # Closing dollars require no unescaped trailing space. A TeX escaped
+    # space remains meaningful, so stop before consuming that space.
+    while source and source[-1].isspace() and not escaped(source,len(source)-1):
+        source=source[:-1]
+    return source
+
+
+def normalize_norms(source):
+    """A norm command has an odd backslash run; a row break has an even one."""
+    return re.sub(r'(\\+)\|', lambda m: m.group(1)[:-1]+r'\Vert ' if len(m.group(1))%2 else m.group(), source)
+
+
+def tex_single_line(source):
+    # TeX discards an unescaped percent and the rest of its physical line.
+    out=[]
+    index=0
+    while index<len(source):
+        if source[index]=='%' and not escaped(source,index):
+            end=source.find('\n',index)
+            index=len(source) if end<0 else end+1
+        else:
+            out.append(' ' if source[index] in '\r\n' else source[index])
+            index+=1
+    return ''.join(out)
+
+
+
+def inline_text(value):
+    """Adapt science for headings/tables, where physical display rows cannot fit."""
+    out=[]
+    for kind,body,block in segments(render_chat(str(value))[0]):
+        if kind=='math':
+            out.append('$'+(r'\displaystyle ' if block else '')+tex_single_line(body).strip()+'$')
+        else:
+            out.append(body.replace('\r',' ').replace('\n',' '))
+    return ''.join(out)
+
+
 def table_cell(value):
-    # A Markdown table cannot contain display blocks; preserve TeX row separators.
-    value=re.sub(r'\$\$(.*?)\$\$',lambda m:'$\\displaystyle '+m.group(1).strip()+'$',str(value),flags=re.S)
-    return str(value).replace('\\|', '|').replace('|', '\\|').replace('\r', ' ').replace('\n', ' ')
+    out=[]
+    for kind,body,block in segments(inline_text(value)):
+        if kind=='math':
+            # Use TeX commands for literal bars so Markdown's table escape
+            # cannot be reinterpreted as a norm on a subsequent adaptation.
+            body=re.sub(r'(\\*)\|', lambda m: m.group(1)+r'\vert ', body)
+            out.append('$'+trim_math_end(body)+'$')
+        else:
+            out.append(re.sub(r'(\\*)\|', lambda m: m.group(1)+('\\' if len(m.group(1))%2==0 else '')+'|', body))
+    return ''.join(out)
 
 
 def main():

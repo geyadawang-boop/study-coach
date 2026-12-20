@@ -2,7 +2,7 @@
 
 > 一个可以直接加载进 Agent 的备考 Skill：把教材、考纲、真题变成一条可恢复的「诊断—讲—例—练—测—复习」流水线。
 
-![checks](https://img.shields.io/badge/checks-35%20declared-brightgreen)
+![checks](https://img.shields.io/badge/checks-39%20declared-brightgreen)
 ![python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![deps](https://img.shields.io/badge/core%20deps-stdlib--only-lightgrey)
 
@@ -163,9 +163,9 @@ pip install sympy           # 步骤等价与特殊值验算
 仓库带 `package.json` 与零依赖安装器，只做本地 / Release 分发，不发布 npm registry：
 
 ```bash
-npm pack                                    # 产出 study-coach-5.7.6.tgz
-npx ./study-coach-5.7.6.tgz install --dest ~/.trae-cn/skills/study-coach
-npx ./study-coach-5.7.6.tgz doctor --dest ~/.trae-cn/skills/study-coach
+npm pack                                    # 产出 study-coach-5.7.7.tgz
+npx ./study-coach-5.7.7.tgz install --dest ~/.trae-cn/skills/study-coach
+npx ./study-coach-5.7.7.tgz doctor --dest ~/.trae-cn/skills/study-coach
 ```
 
 `install` 只覆盖同名文件，不删除目标目录里的任何内容；目标已有 `SKILL.md` 时要加 `--force`。`doctor` 会调用 Python 跑 39 项验收，所以 Python 3.11+（推荐 3.12 / 3.13）是硬要求，低于 3.11 会直接给出提示并以 2 退出，npm 只负责搬文件。
@@ -333,6 +333,8 @@ python scripts/route.py --eval evals/routing.jsonl
 4. 如果涉及讲题，附上哪一段缺失。
 
 新增规则时按「改协议 → 加 fixture → 加检查」走，避免只改文档不落测试。
+
+补丁 v5.7.7：[科学记号与学习导出保真修复](references/release-v5.7.7.md)。
 
 补丁 v5.7.6：[正常教学公式与离线排版说明](references/release-v5.7.6.md)。
 

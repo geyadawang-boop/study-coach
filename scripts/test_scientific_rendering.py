@@ -309,7 +309,7 @@ class ScientificDisplayTests(unittest.TestCase):
             self.assertIn(r'$\displaystyle \begin{vmatrix}',cell(r'$$\begin{vmatrix}1&2\\3&4\end{vmatrix}$$'))
         self.assertNotIn('$$',line)
         self.assertIn(r'$\displaystyle \begin{vmatrix}1&2\\3&4\end{vmatrix}$',line)
-        self.assertIn(r'$\Vert x\Vert $',line)
+        self.assertIn(r'$\Vert x\Vert$',line)
         self.assertEqual(len(re.split(r'(?<!\\)\|',line))-2,2)
 
     def test_structure_map_preserves_symbols(self):
@@ -334,11 +334,11 @@ class ScientificDisplayTests(unittest.TestCase):
         from scientific_text import render_chat, table_cell
         source = r'\begin{vmatrix}a&b\\|x|&d\end{vmatrix}'
         self.assertIn(source, render_chat('$$'+source+'$$')[0])
-        self.assertIn(source, html_text('$$'+source+'$$', mathjax=True))
+        self.assertIn(source, html.unescape(html_text('$$'+source+'$$', mathjax=True)))
         self.assertIn(source, adapt('$$'+source+'$$', 'anki')[0])
-        self.assertIn(r'\Vert x\Vert ', render_chat(r'$\|x\|$')[0])
+        self.assertIn(r'\Vert x\Vert', render_chat(r'$\|x\|$')[0])
         cell=table_cell(render_chat('$$'+source+'$$')[0])
-        self.assertIn(r'\\\|x\|', cell)
+        self.assertIn(r'\\\vert x\vert', cell)
 
     def test_chemistry_markers_and_unsupported_arrow_annotations(self):
         from scientific_text import render_chat
@@ -356,7 +356,7 @@ class ScientificDisplayTests(unittest.TestCase):
 
     def test_anki_multiline_comments_do_not_consume_later_rows(self):
         source='x=1 % first row\n+y'
-        self.assertIn('% first row\n+y', html_text('$$'+source+'$$',mathjax=True))
+        self.assertIn('% first row\n+y', html.unescape(html_text('$$'+source+'$$',mathjax=True)))
         self.assertIn('% first row\n+y', adapt('$$'+source+'$$','anki')[0])
 
     def test_each_hydrate_in_a_reaction_is_preserved(self):
@@ -376,6 +376,83 @@ class ScientificDisplayTests(unittest.TestCase):
         self.assertIn(r'\mathrm{SO}_{4}^{2-}',heading)
         front=note.split('\n?\n')[0].rsplit('\n\n',1)[-1]
         self.assertIn(r'\begin{vmatrix}',front)
+
+
+    def test_decimal_coefficients_after_other_species_are_not_hydrates(self):
+        from scientific_text import render_chat
+        for coefficient in ('0.5','1.5','12.5'):
+            for prefix in ('H2 + ', 'H2 -> ', ''):
+                source=r'\ce{'+prefix+coefficient+'H2O}'
+                visible,warning=readable_math(source)
+                self.assertIsNone(warning)
+                self.assertIn(coefficient+'H₂O',visible)
+                self.assertIn(coefficient+ r'\mathrm{H}_{2}',render_chat('$'+source+'$')[0])
+
+    def test_multiline_anki_row_and_offline_comment_semantics(self):
+        from export_anki import row_for
+        from scientific_text import table_cell, inline_text
+        source='$$\\begin{aligned}x&=1 % comment\n\\\\y&=2\\end{aligned}$$'
+        fields,_=row_for({'id':'CARD-0999','type':'定义','title':'test','method':source},'test','Basic')
+        self.assertEqual(len(fields),6)
+        self.assertTrue(all('\n' not in field and '\t' not in field for field in fields))
+        self.assertIn('% comment\n',html.unescape(fields[1]))
+        self.assertNotIn('% comment',table_cell(source))
+        self.assertEqual(readable_math('x% comment\n+y'),('x+y',None))
+        self.assertIn(r'\% ratio',inline_text('$x'+r'\% ratio'+'% comment\n+y$'))
+
+    def test_table_adaptation_is_stable_and_keeps_absolute_values(self):
+        from scientific_text import table_cell
+        values=[r'$|x|$',r'$\|x\|$',r'\[x+y\]',
+                r'$$\begin{vmatrix}a&b\\|x|&d\end{vmatrix}$$']
+        for source in values:
+            cell=table_cell(source)
+            self.assertNotIn('\n',cell)
+            self.assertEqual(adapt(cell,'obsidian')[0],cell)
+            self.assertEqual(table_cell(cell),cell)
+        self.assertIn(r'\vert x\vert',table_cell(values[0]))
+        self.assertIn(r'\Vert x\Vert',table_cell(values[1]))
+
+
+    def test_generated_math_closers_are_recognized_again(self):
+        from scientific_text import render_chat, segments, table_cell
+        for source in (r'$\ce{H2 ^}$',r'$\ce{BaSO4 v}$',r'$\|v\|$',r'$|x|$'):
+            for result in (render_chat(source)[0],table_cell(source)):
+                self.assertEqual(list(segments(result))[0][0],'math')
+                self.assertEqual(render_chat(result)[0],result)
+        self.assertIn(r'\ $',render_chat(r'\(x\ \)')[0])
+
+
+    def test_scientific_export_clis_preserve_source_and_table_boundaries(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            kb=Path(tmp)
+            (kb/'records').mkdir()
+            card={'id':'CARD-0888','type':'步骤','title':r'$\ce{SO4^2-}$',
+                  'signal':r'求 $$\begin{vmatrix}a&b\\|x|&d\end{vmatrix}$$ 的值',
+                  'method':'$$x=1 % comment\n+y$$','status':'verified'}
+            error={'id':'ERR-0888','desc':r'\[x+y\] 与 $|x|$ 及 $\|v\|$',
+                   'fix':r'$$\begin{vmatrix}a&b\\|x|&d\end{vmatrix}$$','status':'open'}
+            originals={}
+            for name,row in [('cards',card),('errors',error)]:
+                path=kb/'records'/f'{name}.jsonl'
+                path.write_text(json.dumps(row),encoding='utf-8')
+                originals[path]=path.read_bytes()
+            for script in ('export_cards.py','export_anki.py','kb_view.py'):
+                proc=subprocess.run([sys.executable,str(ROOT/script),'--kb',str(kb)],
+                                    capture_output=True,text=True,encoding='utf-8',env=ENV)
+                self.assertEqual(proc.returncode,0,proc.stdout+proc.stderr)
+            for path,data in originals.items():
+                self.assertEqual(path.read_bytes(),data)
+            tsv=(kb/'views/anki-cards.tsv').read_text(encoding='utf-8')
+            rows=[line for line in tsv.splitlines() if not line.startswith('#')]
+            self.assertEqual(len(rows),1)
+            self.assertEqual(len(rows[0].split('\t')),6)
+            self.assertIn('% comment\n+y',html.unescape(rows[0]))
+            errors=(kb/'views/易错点汇总.md').read_text(encoding='utf-8')
+            line=next(line for line in errors.splitlines() if line.startswith('| ERR-'))
+            self.assertEqual(len(re.split(r'(?<!\\)\|',line))-2,8)
+            self.assertIn(r'$\vert x\vert$',line)
+            self.assertIn(r'$\Vert v\Vert$',line)
+            self.assertNotIn('$$',line)
 
 if __name__ == '__main__':
     unittest.main()

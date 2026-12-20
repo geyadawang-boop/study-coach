@@ -351,6 +351,10 @@ class Parser:
     def sequence(self, stops=()):
         values=[]
         while self.pos<len(self.source) and not any(self.source.startswith(stop,self.pos) for stop in stops):
+            if self.source[self.pos]=='%':
+                end=self.source.find('\n',self.pos)
+                self.pos=len(self.source) if end<0 else end+1
+                continue
             base_start=self.pos
             base=self.atom()
             base_end=self.pos
