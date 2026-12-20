@@ -329,5 +329,53 @@ class ScientificDisplayTests(unittest.TestCase):
             self.assertIn('f#40;x#41;',output)
             self.assertIn(r'\|x\|',output)
 
+
+    def test_row_separator_before_absolute_value_is_not_a_norm(self):
+        from scientific_text import render_chat, table_cell
+        source = r'\begin{vmatrix}a&b\\|x|&d\end{vmatrix}'
+        self.assertIn(source, render_chat('$$'+source+'$$')[0])
+        self.assertIn(source, html_text('$$'+source+'$$', mathjax=True))
+        self.assertIn(source, adapt('$$'+source+'$$', 'anki')[0])
+        self.assertIn(r'\Vert x\Vert ', render_chat(r'$\|x\|$')[0])
+        cell=table_cell(render_chat('$$'+source+'$$')[0])
+        self.assertIn(r'\\\|x\|', cell)
+
+    def test_chemistry_markers_and_unsupported_arrow_annotations(self):
+        from scientific_text import render_chat
+        for source, marker in [(r'\ce{Ba^2+ + SO4^2- -> BaSO4 v}', r'\downarrow'),
+                               (r'\ce{2 H2O -> 2 H2 ^ + O2 ^}', r'\uparrow')]:
+            rendered,warnings=render_chat('$'+source+'$')
+            self.assertFalse(warnings)
+            self.assertIn(marker,rendered)
+            self.assertNotIn(r'\mathrm{v}',rendered)
+        for source in [r'\ce{A ->[heat] B}', r'\ce{A <=>[k] B}']:
+            rendered,warnings=render_chat('$'+source+'$')
+            self.assertEqual(rendered,'$'+source+'$')
+            self.assertTrue(warnings)
+            self.assertIsNotNone(readable_math(source)[1])
+
+    def test_anki_multiline_comments_do_not_consume_later_rows(self):
+        source='x=1 % first row\n+y'
+        self.assertIn('% first row\n+y', html_text('$$'+source+'$$',mathjax=True))
+        self.assertIn('% first row\n+y', adapt('$$'+source+'$$','anki')[0])
+
+    def test_each_hydrate_in_a_reaction_is_preserved(self):
+        source=r'\ce{CuSO4.5H2O + CoCl2.6H2O}'
+        visible,warning=readable_math(source)
+        self.assertIsNone(warning)
+        self.assertEqual(visible.count('·'),2)
+
+
+    def test_sr_front_and_heading_keep_scientific_content(self):
+        import export_cards
+        card={'id':'CARD-0111','type':'步骤','title':r'$\ce{SO4^2-}$',
+              'signal':r'求 $$\begin{vmatrix}a&b\\c&d\end{vmatrix}$$ 的值',
+              'method':'answer','status':'verified'}
+        note=export_cards.build_note(card,'2026-12-20')
+        heading=next(line for line in note.splitlines() if line.startswith('# '))
+        self.assertIn(r'\mathrm{SO}_{4}^{2-}',heading)
+        front=note.split('\n?\n')[0].rsplit('\n\n',1)[-1]
+        self.assertIn(r'\begin{vmatrix}',front)
+
 if __name__ == '__main__':
     unittest.main()
