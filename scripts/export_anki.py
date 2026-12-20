@@ -11,8 +11,8 @@ knowledge base or changing decks does not change GUIDs. Legacy TSV GUIDs are
 preserved in auto mode; explicit scoped migration creates new Anki notes. No API key and no AnkiConnect required.
 
 Usage:
-  python export_anki.py --kb 学习库
-  python export_anki.py --kb 学习库 --deck "考研::数学" --all --json
+  python export_anki.py --chat-id '<本聊天键>' --kb '<已选绝对路径>'
+  python export_anki.py --chat-id '<本聊天键>' --kb '<已选绝对路径>' --deck "考研::数学" --all --json
 
 Then in Anki: File > Import, pick views/anki-cards.tsv.
 
@@ -31,6 +31,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from kb_location import selected_or_explicit, scoped_path, add_chat_argument, LocationError
 
 from export_cards import prompt_for, signal_text
 from scientific_text import html_text, display_warnings
@@ -120,7 +121,8 @@ def load_cards(path: Path) -> tuple[list[dict], int]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--kb", required=True, help="学习库根目录")
+    add_chat_argument(parser)
+    parser.add_argument("--kb", help="学习库根目录")
     parser.add_argument("--out", help="输出文件，默认 <kb>/views/anki-cards.tsv")
     parser.add_argument("--deck", default="study-coach", help="Anki 牌组名，默认 study-coach")
     parser.add_argument("--notetype", default="Basic", help="Anki 笔记类型，默认 Basic")
@@ -131,7 +133,12 @@ def main() -> int:
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
 
-    kb = Path(args.kb)
+    try:
+        kb = selected_or_explicit(args.kb, args.chat_id)
+        if args.out: args.out = str(scoped_path(args.out, kb, args.chat_id))
+    except (LocationError, OSError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
     if not kb.is_dir():
         print(f"学习库不存在：{kb}", file=sys.stderr)
         return 2

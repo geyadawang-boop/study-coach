@@ -9,6 +9,7 @@ import os
 import sys
 from collections import defaultdict
 from pathlib import Path
+from kb_location import selected_or_explicit, scoped_path, chat_scope, add_chat_argument, LocationError
 
 
 def load(path: Path) -> tuple[dict[str, dict], int]:
@@ -80,10 +81,19 @@ def render(records: dict[str, dict], top: int, source: Path) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    add_chat_argument(parser)
     parser.add_argument("input", help="Path to records/confusions.jsonl")
     parser.add_argument("--output", help="Write Markdown here; default is stdout")
     parser.add_argument("--top", type=int, default=15, help="Rows to keep (default 15)")
     args = parser.parse_args()
+    try:
+        if chat_scope(args.chat_id,required=False) is not None:
+            kb=selected_or_explicit(None,args.chat_id)
+            args.input=str(scoped_path(args.input,kb,args.chat_id))
+            if args.output:args.output=str(scoped_path(args.output,kb,args.chat_id))
+    except (LocationError,OSError) as exc:
+        print(str(exc),file=sys.stderr)
+        return 2
 
     source = Path(args.input)
     if not source.is_file():

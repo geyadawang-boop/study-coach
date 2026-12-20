@@ -13,8 +13,8 @@ Four blocks, all required:
 定义原文、推导、例题不进速查表；页面按 A4 黑白打印设计。
 
 Usage:
-  python cheatsheet.py --kb 学习库
-  python cheatsheet.py --kb 学习库 --max-formulas 6 --format html --json
+  python cheatsheet.py --chat-id '<本聊天键>' --kb '<已选绝对路径>'
+  python cheatsheet.py --chat-id '<本聊天键>' --kb '<已选绝对路径>' --max-formulas 6 --format html --json
 
 Exit codes: 0 = written; 1 = missing both 易混对照 and 陷阱 (sheet fails the
 SOP gate); 2 = missing knowledge base.
@@ -27,6 +27,7 @@ import html
 import json
 import sys
 from pathlib import Path
+from kb_location import selected_or_explicit, scoped_path, add_chat_argument, LocationError
 from scientific_text import adapt, html_text, table_cell
 
 
@@ -272,7 +273,8 @@ def render_html(data: dict) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--kb", required=True, help="学习库根目录")
+    add_chat_argument(parser)
+    parser.add_argument("--kb", help="学习库根目录")
     parser.add_argument("--outdir", help="输出目录，默认 <kb>/views")
     parser.add_argument("--format", choices=("md", "html", "both"), default="both")
     parser.add_argument("--max-formulas", type=int, default=8)
@@ -283,7 +285,14 @@ def main() -> int:
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
 
-    kb = Path(args.kb)
+    try:
+        kb = selected_or_explicit(args.kb, args.chat_id)
+        if args.outdir:
+            args.outdir = str(scoped_path(args.outdir, kb, args.chat_id))
+            for filename in ('速查表.md','速查表.html'):scoped_path(Path(args.outdir)/filename,kb,args.chat_id)
+    except (LocationError, OSError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
     if not kb.is_dir():
         print(f"学习库不存在：{kb}", file=sys.stderr)
         return 2

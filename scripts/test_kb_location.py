@@ -13,6 +13,8 @@ from unittest.mock import patch
 class KBLocationTests(unittest.TestCase):
     def setUp(self):
         self.location=importlib.import_module('kb_location')
+        self.scope_env=patch.dict(os.environ,{'STUDY_COACH_CHAT_ID':'location-regression'},clear=False)
+        self.scope_env.start();self.addCleanup(self.scope_env.stop)
         self.tmp=tempfile.TemporaryDirectory(prefix='study-coach-location-')
         self.addCleanup(self.tmp.cleanup)
         self.base=Path(self.tmp.name).resolve()

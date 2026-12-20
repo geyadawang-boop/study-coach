@@ -19,7 +19,7 @@ import json
 import sys
 from datetime import datetime
 from pathlib import Path
-from kb_location import selected_or_explicit, LocationError
+from kb_location import selected_or_explicit, scoped_path, add_chat_argument, LocationError
 from scientific_text import html_text, adapt
 
 
@@ -268,6 +268,7 @@ def as_html(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    add_chat_argument(parser)
     parser.add_argument("--kb", help="明确指定学习库；省略时使用已确认的持久库，未选则退出")
     parser.add_argument("--out", help="输出文件；默认写 views/习题册.md|html")
     parser.add_argument("--format", choices=("md", "html"), default="md")
@@ -277,7 +278,8 @@ def main() -> int:
     args = parser.parse_args()
 
     try:
-        kb = selected_or_explicit(args.kb)
+        kb = selected_or_explicit(args.kb, args.chat_id)
+        if args.out: args.out = str(scoped_path(args.out, kb, args.chat_id))
     except (LocationError, OSError) as exc:
         print(str(exc), file=sys.stderr)
         return 2

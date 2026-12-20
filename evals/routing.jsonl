@@ -55,3 +55,5 @@
 {"id":"RT-55","input":"知识库默认放在temp容易丢失，想自选储存位置","expect":"scripts/kb_location.py"}
 {"id":"RT-56","input":"重启后记住已选学习库路径","expect":"scripts/kb_location.py"}
 {"id":"RT-57","input":"已有临时学习库怎么无损迁移","expect":"scripts/kb_location.py"}
+{"id":"RT-58","input":"不同对话的知识库隔离，别串库","expect":"scripts/kb_location.py"}
+{"id":"RT-59","input":"TRAE没有会话ID怎么每条命令传chat-id","expect":"scripts/kb_location.py"}

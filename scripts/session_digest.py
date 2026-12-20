@@ -6,8 +6,8 @@ file plus the JSONL records (never `notes/`), and prints a bounded summary so
 a new session can resume without loading whole chapters into the window.
 
 Usage:
-  python session_digest.py --kb 学习库
-  python session_digest.py --kb 学习库 --max-chars 1200 --days 7 --json
+  python session_digest.py --chat-id '<本聊天键>' --kb '<已选绝对路径>'
+  python session_digest.py --chat-id '<本聊天键>' --kb '<已选绝对路径>' --max-chars 1200 --days 7 --json
 
 Exit codes: 0 = digest built; 2 = missing knowledge base or bad arguments.
 """
@@ -19,6 +19,7 @@ import json
 import sys
 from datetime import date, timedelta
 from pathlib import Path
+from kb_location import selected_or_explicit, scoped_path, add_chat_argument, LocationError
 from record_time import review_order, on_or_before
 
 TRUNCATE_NOTE = "\n…（已截断，完整内容在 records/ 与 progress.md）"
@@ -193,14 +194,19 @@ def build(kb: Path, days: int, at: date) -> tuple[str, dict]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--kb", required=True, help="学习库根目录")
+    add_chat_argument(parser)
+    parser.add_argument("--kb", help="学习库根目录")
     parser.add_argument("--max-chars", type=int, default=2000, help="输出字符上限（默认 2000）")
     parser.add_argument("--days", type=int, default=7, help="回看天数（默认 7）")
     parser.add_argument("--at", help="基准日 YYYY-MM-DD，默认今天")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
 
-    kb = Path(args.kb)
+    try:
+        kb = selected_or_explicit(args.kb, args.chat_id)
+    except (LocationError, OSError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
     if not kb.is_dir():
         print(f"学习库不存在：{kb}", file=sys.stderr)
         return 2

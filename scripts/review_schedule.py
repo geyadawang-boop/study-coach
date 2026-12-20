@@ -11,10 +11,10 @@ the automatic fallback when `fsrs` is not installed; both engines read and
 write the same fields (`rating/interval_days/due`), so records remain portable.
 
 Usage:
-  python review_schedule.py --kb 学习库
-  python review_schedule.py --kb 学习库 --card CARD-0007 --json
-  python review_schedule.py --kb 学习库 --grade CARD-0007:3 --at 2026-11-08T18:30:00+08:00
-  python review_schedule.py --kb 学习库 --grade CARD-0007:3 --record
+  python review_schedule.py --chat-id '<本聊天键>' --kb '<已选绝对路径>'
+  python review_schedule.py --chat-id '<本聊天键>' --kb '<已选绝对路径>' --card CARD-0007 --json
+  python review_schedule.py --chat-id '<本聊天键>' --kb '<已选绝对路径>' --grade CARD-0007:3 --at 2026-11-08T18:30:00+08:00
+  python review_schedule.py --chat-id '<本聊天键>' --kb '<已选绝对路径>' --grade CARD-0007:3 --record
 
 Time: `--record` without `--at` uses the real current time with offset. A
 date-only value means 09:00 in STUDY_COACH_TZ (IANA name) or the machine zone;
@@ -33,6 +33,7 @@ import re
 import sys
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
+from kb_location import selected_or_explicit, scoped_path, add_chat_argument, LocationError
 
 from record_time import zone, review_time, review_order, persisted_due
 LADDER = {1: 1, 2: 3, 3: 7, 4: 16}
@@ -180,7 +181,8 @@ def append_records(path: Path, rows: list[dict]) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--kb", required=True, help="学习库根目录")
+    add_chat_argument(parser)
+    parser.add_argument("--kb", help="学习库根目录")
     parser.add_argument("--card", action="append", help="只看该卡（可重复）")
     parser.add_argument("--grade", action="append", default=[], help="模拟评分 CARD:1-4（可重复）")
     parser.add_argument("--at", help="评分/到期基准时间，默认取当前真实时间（YYYY-MM-DD 或 ISO 时间）")
@@ -189,7 +191,11 @@ def main() -> int:
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
 
-    kb = Path(args.kb)
+    try:
+        kb = selected_or_explicit(args.kb, args.chat_id)
+    except (LocationError, OSError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
     if not kb.is_dir():
         print(f"学习库不存在：{kb}", file=sys.stderr)
         return 2
