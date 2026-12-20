@@ -19,6 +19,7 @@ import re
 import sys
 from datetime import date, timedelta
 from pathlib import Path
+from kb_location import selected_or_explicit, add_chat_argument, LocationError
 
 ID_SPEC = {
     "cards": ("CARD", 4),
@@ -298,6 +299,7 @@ def render(rep: Report) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    add_chat_argument(parser)
     parser.add_argument("kb_dir")
     parser.add_argument("--today", help="覆盖当天日期（YYYY-MM-DD），便于复现")
     parser.add_argument("--strict", action="store_true", help="有警告也返回非零")
@@ -310,7 +312,7 @@ def main() -> int:
         pass
 
     try:
-        rep = check(Path(args.kb_dir), args.today)
+        rep = check(selected_or_explicit(args.kb_dir, args.chat_id), args.today)
     except ValueError as exc:
         print(str(exc), file=sys.stderr)
         return 2

@@ -13,6 +13,8 @@
 
 ## 持久位置与换库
 
+先按 [不同对话隔离流程](chat-isolation.md) 确定真实宿主 ID 或仅留本聊天的随机键。每个对话独立选择，以下位置命令和普通工具命令都须带同一个 `--chat-id`（真实宿主环境存在时可省略）。未确定本对话并 resolve 成功前不读摘要或记录，不能沿用全局选择。
+
 首次保存前必须先询问用户位置，可建议家目录 `Documents/StudyCoach/<学科>`，也可选择持久数据盘。建议路径不自动创建；不选择则不写笔记、记录或用户配置，仍可讲题。安装后的 Python 入口是 `<Skill绝对目录>/scripts/kb_location.py`。
 
 - `status --json`：只读查看当前库或待选择状态；不会探测写入临时文件，不创建配置/目录。
@@ -20,9 +22,9 @@
 - `select "<已有学习库的绝对路径>" --json`：接入已有学习库，保持其记录原样；不补写或覆盖内容。
 - `resolve` / `resolve --json`：取回已选择绝对路径；失败退出 2，禁止以 CWD 顶替。
 
-选择保存在家目录 `.config/study-coach/location.json`，不跟随当前目录；配置本身也不能在 temp。系统 TEMP/TMP、完整名称 temp/tmp、TRAE CN 临时/缓存目录以及链接/目录联接到临时区都拒绝；相对路径拒绝。`templates`、`temperature` 不是临时目录。
+选择按会话摘要分别保存在家目录 `.config/study-coach/chats/`，不跟随当前目录或学科/标题；旧全局 `location.json` 保留，只有明确 `adopt-legacy --confirm` 才接入；配置本身也不能在 temp。系统 TEMP/TMP、完整名称 temp/tmp、TRAE CN 临时/缓存目录以及链接/目录联接到临时区都拒绝；相对路径拒绝。`templates`、`temperature` 不是临时目录。
 
-开场先显示当前库。新学科可新选独立库；问清「沿用当前库还是换库」，用户明确决定后才 `select`。旧库保留，不混合也不删除。已选目录缺失、被替换、无权限或配置损坏时停止写入，修复或明确换库后继续，不在空目录偷偷重建。状态只读；明确的测试 fixture、只读检查和导出仍可显式传 `--kb`，不会更改全局选择。
+开场只显示本对话当前库，确认标识与 resolve 成功后才读摘要。新学科可新选独立库；问清「沿用当前库还是换库」，用户明确决定后才 `select`。旧库保留，不混合也不删除。已选目录缺失、被替换、无权限或配置损坏时停止写入，修复或明确换库后继续，不在空目录偷偷重建。状态只读；明确的测试 fixture、只读检查和导出仍可显式传 `--kb`，不会更改全局选择。
 
 ### 旧临时库的无损迁移
 
@@ -218,7 +220,7 @@ python scripts/kb_stats.py "$KB/records/confusions.jsonl" \
 python scripts/kb_index.py build "$KB" --db "$KB/.index/index.db"
 python scripts/kb_index.py search "$KB/.index/index.db" "洛必达 适用条件" --top 5
 python scripts/kb_index.py search "$KB/.index/index.db" "洛必达" --mode vector
-python scripts/kb_index.py eval "$KB/.index/index.db" evals/retrieval.jsonl --top 5
+python scripts/kb_index.py eval "$KB/.index/index.db" "$KB/evals/retrieval.jsonl" --top 5
 
 # 可选语义检索：先建嵌入缓存，再用 semantic / hybrid 第三路
 python scripts/kb_index.py embed "$KB/.index/index.db"
@@ -298,14 +300,14 @@ python scripts/cheatsheet.py --kb "$KB" --format html --max-formulas 6
 
 - 默认 query 集在 skill 的 `evals/retrieval.jsonl`，覆盖 `subjects/calculus/` 的真实中文问法；有自己的笔记后复制到学习库并只增不删；
 - 每行 `{"query": "...", "expect": ["LEC-002", "misconceptions.md"]}`，`expect` 命中路径或标题即算命中；
-- 跑 `python scripts/kb_index.py eval <db> evals/retrieval.jsonl --top 5 --mode hybrid`，看 hit@5 与 MRR；
+- 跑 `python scripts/kb_index.py eval "$KB/.index/index.db" "$KB/evals/retrieval.jsonl" --chat-id '<本聊天键>' --top 5 --mode hybrid`，看 hit@5 与 MRR；
 - 三种模式都可跑：`hybrid`（默认，RRF 融合）、`bm25`、`vector`（字符 bigram 余弦）；建过嵌入缓存后另有 `semantic`，hybrid 也会自动加第三路。hybrid 低于全中基线时先查切块粒度与别名，不调 BM25 权重；
 - 改过切块规则或公式归一后，先删 `.index/` 再 `build`，否则未变文件会沿用旧切块（构建输出里的 skipped 即未变文件数）；
 - query 集只增不删，旧题命不中说明切块退化，不是"题目过时"。
 
 跨学科改写集 `evals/retrieval-paraphrase.jsonl` 另存 16 条口语化问法，覆盖 `subjects/calculus` 与 `subjects/history` 两个学科包（11 篇文档、63 个切块）。用真实 `BAAI/bge-small-zh-v1.5`（512 维）复测 top 3：字面 `hybrid` 12/16、MRR 0.677，`semantic` 14/16、MRR 0.812，hybrid 加语义第三路 14/16、MRR 0.781。两条未中分别是「只写答案不写过程」与「二重积分换坐标的因子」。这组数字只说明语义路可用且优于纯字面，语料是学科包文档而非整本教材，不能当教材级检索质量证明。
 
-真实模型评测不进 CI（需下载模型），`run_checks.py` 只锁 12/16 的字面基线。本机复测命令：
+真实模型评测不进 CI（需下载模型），`run_checks.py` 只锁 12/16 的字面基线。本机独立 fixture 复测命令（仅学科包样例，不是聊天库；在独立开发终端或 doctor 子进程执行，不沿用宿主会话环境）：
 
 ```bash
 export STUDY_COACH_EMBED_MODEL=/path/to/bge-small-zh-v1.5
@@ -422,7 +424,7 @@ python scripts/export_anki.py --kb "$KB" --deck "考研::数学" --all --json
 
 上下文不能回收，只能浓缩：
 
-- 开场跑 `python scripts/session_digest.py --kb "$KB"`，默认 ≤ 2000 字，只读 `progress.md` 与 `records/*.jsonl`，不读 `notes/`。
+- 开场先确定本对话作用域并 `kb_location.py resolve --chat-id '<本聊天键>'`；成功后跑 `python scripts/session_digest.py --chat-id '<本聊天键>' --kb "$KB"`，默认 ≤ 2000 字，只读 `progress.md` 与 `records/*.jsonl`，不读 `notes/`。
 - 按摘要里的指针取单篇笔记；不整库读入，也不把上一轮对话当状态存储。
 - 每讲、每卷结束更新 `progress.md` 的五项指针；长会话被压缩后靠它恢复。
 - 单次检索用 `kb_index.py search --top 5`，不要把命中文件整篇读入。

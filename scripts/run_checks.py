@@ -3049,6 +3049,17 @@ def check_integration_regressions(root: Path) -> list[dict]:
     return []
 
 
+def check_chat_isolation(root: Path) -> list[dict]:
+    proc = subprocess.run([sys.executable,str(root/'scripts/test_chat_isolation.py')],
+                          capture_output=True,text=True,encoding='utf-8',errors='replace')
+    out=[finding('error',proc.stdout+proc.stderr)] if proc.returncode else []
+    for rel in ('SKILL.md','README.md','references/chat-isolation.md'):
+        text=(root/rel).read_text(encoding='utf-8')
+        if '--chat-id' not in text or 'new-chat' not in text:
+            out.append(finding('error',f'{rel} 缺实际可用的会话隔离流程'))
+    return out
+
+
 def check_kb_location(root: Path) -> list[dict]:
     proc = subprocess.run([sys.executable,str(root/'scripts/test_kb_location.py')],
                           capture_output=True,text=True,encoding='utf-8',errors='replace')
@@ -3069,6 +3080,7 @@ def check_scientific_display(root: Path) -> list[dict]:
 
 
 CHECKS = {
+    "chat_isolation": lambda root, kb: check_chat_isolation(root),
     "kb_location": lambda root, kb: check_kb_location(root),
     "scientific_display": lambda root, kb: check_scientific_display(root),
     "integration_regressions": lambda root, kb: check_integration_regressions(root),
@@ -3171,4 +3183,8 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    # Doctor/acceptance fixtures are independent of the caller's conversation.
+    # This executable is already a child process; importing it changes no scope.
+    for _scope_key in ('CODEX_THREAD_ID','STUDY_COACH_CHAT_ID'):
+        os.environ.pop(_scope_key,None)
     raise SystemExit(main())

@@ -4,9 +4,9 @@
 
 ## 用户首次使用
 
-先询问并确认持久绝对目录，可建议家目录 `Documents/StudyCoach/<学科>`；未选不保存，仍可讲题。禁止默认写入当前工作目录、系统或 TRAE CN 的 temp/缓存。
+先按 `references/chat-isolation.md` 确定本对话真实宿主 ID 或仅留本聊天的随机键，再询问并确认持久绝对目录，可建议家目录 `Documents/StudyCoach/<学科>`；未选不保存，仍可讲题。禁止默认写入当前工作目录、系统或 TRAE CN 的 temp/缓存。
 
-使用安装目录中的入口：`python <Skill绝对目录>/scripts/kb_location.py status --json` 只读查看；用户明确选择后用 `select "<已确认的绝对学习库路径>" --create --json` 创建空库，已有库接入时去掉 `--create`。后续用 `resolve` 取回绝对路径并传给工具；配置不随 CWD 改变。换库需明确选择，缺失不自动重建。
+使用安装目录中的入口：`python <Skill绝对目录>/scripts/kb_location.py status --json` 只读查看；用户明确选择后用 `select "<已确认的绝对学习库路径>" --create --json` 创建空库，已有库接入时去掉 `--create`。后续用同一 `--chat-id` 的 `resolve` 取回绝对路径，并逐命令传给工具；配置按本对话摘要分别保存，不随 CWD、标题或学科混用。新对话不读旧全局选择；仅明确确认后接入旧库或共享同库。换库需明确选择，缺失不自动重建。
 
 只有开发验收明确指定此目录为 fixture 时，才运行 `python scripts/run_checks.py --skill-root . --kb 知识库模板`；这不改变个人库选择。数据位置与无损迁移见 `references/knowledge-base.md`。
 

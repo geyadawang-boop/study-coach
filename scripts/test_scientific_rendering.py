@@ -14,6 +14,7 @@ from convert_scientific_unicode import convert_unicode
 
 ROOT = Path(__file__).resolve().parent
 ENV = dict(os.environ, PYTHONUTF8='1')
+for _scope_key in ('CODEX_THREAD_ID','STUDY_COACH_CHAT_ID'): ENV.pop(_scope_key,None)
 
 class ScientificDisplayTests(unittest.TestCase):
     def test_math_scope_and_scripts(self):

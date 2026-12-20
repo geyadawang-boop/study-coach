@@ -32,6 +32,7 @@ import sqlite3
 import subprocess
 import sys
 from pathlib import Path
+from kb_location import scoped_markdown_files, selected_or_explicit, scoped_path, chat_scope, add_chat_argument, LocationError
 
 CHUNK_TARGET = 600
 HEADING = re.compile(r"^(#{1,6})\s+(.*)$")
@@ -376,13 +377,12 @@ def split_markdown(text: str) -> list[tuple[str, str]]:
     return chunks
 
 
-def build(kb_dir: Path, db: Path) -> None:
+def build(kb_dir: Path, db: Path, scope_boundary: Path | None = None) -> None:
     if not kb_dir.is_dir():
         raise SystemExit(f"not a directory: {kb_dir}")
-    db.parent.mkdir(parents=True, exist_ok=True)  # .index/ 被 .gitignore 排除，首次建库要自己建
-    conn = connect(db)
+    candidates=scoped_markdown_files(kb_dir) if scope_boundary is not None else kb_dir.rglob('*.md')
     files = []
-    for path in sorted(kb_dir.rglob("*.md")):
+    for path in sorted(candidates):
         if not path.is_file():
             continue
         parts = path.relative_to(kb_dir).parts
@@ -391,6 +391,8 @@ def build(kb_dir: Path, db: Path) -> None:
         if len(parts) == 1 and path.name == "02-资料清单.md":
             continue  # 由 sources.jsonl 渲染的视图，同属派生层
         files.append(path)
+    db.parent.mkdir(parents=True, exist_ok=True)
+    conn = connect(db)
     seen: set[str] = set()
     added = updated = skipped = 0
 
@@ -724,7 +726,7 @@ def main() -> int:
 
     p_build = sub.add_parser("build", help="index a Markdown directory")
     p_build.add_argument("kb_dir")
-    p_build.add_argument("--db", default="index.db")
+    p_build.add_argument("--db", help="会话模式默认已选库/.index/index.db；独立工具默认 index.db")
 
     p_search = sub.add_parser("search", help="BM25 + vector hybrid search")
     p_search.add_argument("db")
@@ -751,9 +753,24 @@ def main() -> int:
         "--mode", choices=("hybrid", "bm25", "vector", "semantic"), default="hybrid"
     )
 
+    for command in (p_build,p_search,p_embed,p_stats,p_eval):add_chat_argument(command)
     args = parser.parse_args()
+    try:
+        if chat_scope(args.chat_id,required=False) is not None:
+            kb=selected_or_explicit(args.kb_dir if args.cmd=='build' else None,args.chat_id)
+            args.db=str(scoped_path(args.db if args.db else kb/'.index/index.db',kb,args.chat_id))
+            if args.cmd=='build':args.kb_dir=str(kb)
+            if args.cmd=='eval':args.queries=str(scoped_path(args.queries,kb,args.chat_id))
+            for sidecar in (Path(args.db).parent/EMBED_FILE,*(Path(str(args.db)+suffix) for suffix in ('-journal','-wal','-shm'))):scoped_path(sidecar,kb,args.chat_id)
+        elif args.cmd=='build':args.db=args.db or 'index.db'
+    except (LocationError,OSError) as exc:
+        print(str(exc),file=sys.stderr)
+        return 2
     if args.cmd == "build":
-        build(Path(args.kb_dir), Path(args.db))
+        try:build(Path(args.kb_dir),Path(args.db),kb if chat_scope(args.chat_id,required=False) is not None else None)
+        except (LocationError,OSError) as exc:
+            print(str(exc),file=sys.stderr)
+            return 2
         return 0
     if args.cmd == "embed":
         return build_embeddings(Path(args.db), args.force)

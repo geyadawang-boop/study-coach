@@ -2,7 +2,7 @@
 
 > 一个可以直接加载进 Agent 的备考 Skill：把教材、考纲、真题变成一条可恢复的「诊断—讲—例—练—测—复习」流水线。
 
-![checks](https://img.shields.io/badge/checks-40%20declared-brightgreen)
+![checks](https://img.shields.io/badge/checks-41%20declared-brightgreen)
 ![python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![deps](https://img.shields.io/badge/core%20deps-stdlib--only-lightgrey)
 
@@ -117,7 +117,7 @@ Brave → Yahoo → Bing 顺序回退，`status=ok` 即停；结果带标题与�
 - FSRS 排期：回放历史算 `due / interval_days`；未装 `fsrs` 时显式降级四档阶梯，字段不变。
 - Obsidian 复习：`export_cards.py` 每卡一个文件，写 `问题` / `?` / 答案 / `#review`；文件名带稳定 ID，改标题不丢复习进度，配 Spaced Repetition 插件直接复习。
 - 掌握度用证据计数四级（L0–L3），样本 < 5 只报「证据不足」，不估概率。
-- 新会话先跑 `session_digest.py`：只读 `progress.md` 与 `records/`，≤ 2000 字，按指针取单篇，不整库读入。
+- 新会话先确定本聊天 ID 并 resolve 已选库，再以同一作用域跑 `session_digest.py`：只读 `progress.md` 与 `records/`，≤ 2000 字，按指针取单篇，不整库读入。
 
 ### 5. 知识库、检索与报告
 
@@ -141,35 +141,29 @@ git clone https://github.com/geyadawang-boop/study-coach.git
 
 把 `study-coach/` 放进你的 Agent 技能目录（例如 `~/.trae-cn/skills/study-coach`，具体以你所用的客户端为准），入口文件是 `SKILL.md`。
 
-首次写学习记录前，先在聊天中确认持久目录；可选择家目录的 `Documents/StudyCoach/<学科>` 或自己的数据盘。未选择不建库、不保存，仍可讲题。禁止默认写入当前目录、系统 temp 或 TRAE CN 临时/缓存目录。
-
-安装后用 Python 入口管理选择，脚本位于 Skill 的 `scripts/kb_location.py`：
-
-```bash
-# SkillRoot 代表安装目录；status/resolve 无文件写入
-python "$SkillRoot/scripts/kb_location.py" status --json
-# 仅在用户已经确认此持久路径后新建空库
-python "$SkillRoot/scripts/kb_location.py" select "$HOME/Documents/StudyCoach/微积分" --create --json
-# 已有库接入时不加 --create，原数据不改
-KB="$(python "$SkillRoot/scripts/kb_location.py" resolve)" || exit 1
-python "$SkillRoot/scripts/kb_health.py" "$KB"
-```
-
-PowerShell 的后续工具也先取回已确认路径，失败就停止，不能使用当前目录顶替：
+每个对话先确定自己的标识和持久目录，不能沿用上个聊天、同一工作目录或同学科的库。无标识或未选择时仍可讲题，不读写学习记录。真实 `CODEX_THREAD_ID` 可自动识别；不要假设 TRAE CN 有宿主 ID。无宿主标识时，安装后的 Python 入口先生成本聊天键：
 
 ```powershell
 $SkillRoot = Join-Path $HOME '.trae-cn/skills/study-coach'
-python "$SkillRoot/scripts/kb_location.py" status --json
-# 下面只是建议示例；只有用户已确认这个持久位置后才执行 select
-$StudyPath = Join-Path $HOME 'Documents/StudyCoach/微积分'
-python "$SkillRoot/scripts/kb_location.py" select "$StudyPath" --create --json
-if ($LASTEXITCODE -ne 0) { throw "位置未确认或不可用，停止写入" }
-$KB = python "$SkillRoot/scripts/kb_location.py" resolve
-if ($LASTEXITCODE -ne 0) { throw "请先确认或恢复持久学习库" }
-python "$SkillRoot/scripts/kb_view.py" --kb "$KB"
+python "$SkillRoot/scripts/kb_location.py" new-chat --json
 ```
 
-选择保存在家目录 `.config/study-coach/location.json`，重启或换 CWD 不变。开场显示当前库，换学科先确认是否换库，再显式 `select`；不自动合并。新建只建空骨架，不复制示例卡片。已选库缺失、无权限或配置损坏时不重建、不回退 CWD。旧临时库的备份、验证与无损迁移见 [知识库位置说明](references/knowledge-base.md#持久位置与换库)。
+Agent 仅在本聊天上下文保留返回键，后续每条命令传同一个 `--chat-id '<本聊天键>'`，不写全局 profile，也不在新聊天复用。键丢失不自动找其他库。每次独立终端调用需重新提供 `$SkillRoot` 或直接使用脚本绝对路径。
+
+```powershell
+python "$SkillRoot/scripts/kb_location.py" status --chat-id '<本聊天键>' --json
+# 向用户展示本聊天独立建议位置并询问；确认绝对持久目录后才执行：
+python "$SkillRoot/scripts/kb_location.py" select '<已确认的绝对学习库路径>' --create --chat-id '<本聊天键>' --json
+# 接入已有库去掉 --create，不覆盖原数据
+$KB = python "$SkillRoot/scripts/kb_location.py" resolve --chat-id '<本聊天键>'
+if ($LASTEXITCODE -ne 0) { throw '请先确认或恢复本对话学习库' }
+python "$SkillRoot/scripts/session_digest.py" --chat-id '<本聊天键>' --kb "$KB" --json
+python "$SkillRoot/scripts/kb_view.py" --chat-id '<本聊天键>' --kb "$KB"
+```
+
+Bash 取路径用 `KB="$(python "$SkillRoot/scripts/kb_location.py" resolve --chat-id '<本聊天键>')" || exit 1`，随后每条普通工具命令也加同一个标识。真实宿主环境有 ID 时可省略标识参数。完整的 TRAE 逐命令流程见 [对话隔离说明](references/chat-isolation.md)。
+
+选择按标识摘要分别保存在家目录 `.config/study-coach/chats/`，原始 ID 不落盘，建议库目录也各自不同。切换一个对话不改变其他对话；误选其他聊天库或父子重叠目录会阻止，明确共享同库才用 `--share`。旧 v5.7.8 全局 `location.json` 保留，只有用户确认 `adopt-legacy --confirm` 才接入。TEMP/TMP、TRAE 缓存、外部链接及冲突 `--kb` / `--out` / 数据库都拒绝；缺库不重建、不回退 CWD。新建只建空骨架，旧临时库只给无损迁移指引。未选择仍可讲题。
 
 运行环境：Python **3.11+**（推荐 3.12 / 3.13）。3.9 与 3.10 已停止维护，本仓库不再承诺兼容；CI 矩阵覆盖 3.11 / 3.12 / 3.13。
 
@@ -186,12 +180,12 @@ pip install sympy           # 步骤等价与特殊值验算
 仓库带 `package.json` 与零依赖安装器，只做本地 / Release 分发，不发布 npm registry：
 
 ```bash
-npm pack                                    # 产出 study-coach-5.7.8.tgz
-npx ./study-coach-5.7.8.tgz install --dest ~/.trae-cn/skills/study-coach
-npx ./study-coach-5.7.8.tgz doctor --dest ~/.trae-cn/skills/study-coach
+npm pack                                    # 产出 study-coach-5.7.9.tgz
+npx ./study-coach-5.7.9.tgz install --dest ~/.trae-cn/skills/study-coach
+npx ./study-coach-5.7.9.tgz doctor --dest ~/.trae-cn/skills/study-coach
 ```
 
-`install` 只覆盖同名文件，不删除目标目录里的任何内容；目标已有 `SKILL.md` 时要加 `--force`。`doctor` 会调用 Python 跑 40 项验收，所以 Python 3.11+（推荐 3.12 / 3.13）是硬要求，低于 3.11 会直接给出提示并以 2 退出，npm 只负责搬文件。
+`install` 只覆盖同名文件，不删除目标目录里的任何内容；目标已有 `SKILL.md` 时要加 `--force`。`doctor` 会调用 Python 跑 41 项验收，所以 Python 3.11+（推荐 3.12 / 3.13）是硬要求，低于 3.11 会直接给出提示并以 2 退出，npm 只负责搬文件。
 
 ### 3. 第一次对话
 
@@ -220,7 +214,7 @@ Skill 会先收「主教材 / 考纲 / 考试信息」三件套，再按三层�
 
 ## 本地知识库管理
 
-`知识库模板/` 是验收用的最小样例库，不能充当新用户的真实进度。新用户先确认位置并创建空库；以下 `$KB` 均来自成功的 `kb_location.py resolve`，是已选绝对路径：
+`知识库模板/` 是验收用的最小样例库，不能充当新用户的真实进度。新用户先确认位置并创建空库；以下 `$KB` 均来自本聊天同一 `--chat-id` 成功的 `kb_location.py resolve`；普通命令也要带该标识（或由真实宿主环境提供），，是已选绝对路径：
 
 | 动作 | 命令 | 产出 |
 | --- | --- | --- |
@@ -246,7 +240,7 @@ Skill 会先收「主教材 / 考纲 / 考试信息」三件套，再按三层�
 study-coach/
 ├── SKILL.md                 # 技能入口：触发语、主循环、硬规则、完成标准
 ├── package.json             # npm pack 清单，version 与 git tag 对齐
-├── checks.json              # 40 项验收清单
+├── checks.json              # 41 项验收清单
 ├── references/              # 9 份协议文档 + capabilities.json（32 项能力契约）
 │   ├── source-layers.md     # 资料分层、冲突裁决、缺口检测
 │   ├── lecture-and-drill.md # 九步讲义循环、七段讲题、三层追问
@@ -272,7 +266,7 @@ study-coach/
 
 ```bash
 python scripts/run_checks.py --skill-root .
-# passed=39 failed=0 skipped=1     ← skipped 是 kb_health，未指定 --kb 不体检
+# passed=40 failed=0 skipped=1     ← skipped 是 kb_health，未指定 --kb 不体检
 
 python scripts/run_checks.py --skill-root . --kb <你的学习库>
 # passed=38 failed=0 skipped=1
@@ -287,7 +281,7 @@ python scripts/route.py --eval evals/routing.jsonl
 
 | 项目 | 数量 / 结果 |
 | --- | --- |
-| 验收检查 | 40 项；带 `--kb` 时 40 PASS，不带时 39 PASS + 1 SKIP |
+| 验收检查 | 41 项；带 `--kb` 时 41 PASS，不带时 40 PASS + 1 SKIP |
 | 可执行脚本 | 28 个 |
 | 能力契约 | 32 项，entry/reference 全部指向真实文件 |
 | 行为评测 | 27 条 |
@@ -313,7 +307,7 @@ python scripts/route.py --eval evals/routing.jsonl
 
 这些数字由脚本产出，不靠 README 自证；`run_checks.py` 会检查 `checks.json` 与实现是否一致。
 
-需要说清口径：40 项验收是**格式与工程约束**（schema、退出码、字段、降级路径、样例可跑），`explain_lint.py` 只检查段落、结构与可识别的 LaTeX 展示问题，两者都不判断讲课内容在学科上是否正确。教学质量仍要靠真题对错、退出票与人工复核来验收，不能把「全 PASS」当成学科正确率证明。
+需要说清口径：41 项验收是**格式与工程约束**（schema、退出码、字段、降级路径、样例可跑），`explain_lint.py` 只检查段落、结构与可识别的 LaTeX 展示问题，两者都不判断讲课内容在学科上是否正确。教学质量仍要靠真题对错、退出票与人工复核来验收，不能把「全 PASS」当成学科正确率证明。
 
 ## 设计原则
 
@@ -356,6 +350,8 @@ python scripts/route.py --eval evals/routing.jsonl
 4. 如果涉及讲题，附上哪一段缺失。
 
 新增规则时按「改协议 → 加 fixture → 加检查」走，避免只改文档不落测试。
+
+补丁 v5.7.9：[每个对话独立选择与防串库](references/release-v5.7.9.md)。
 
 补丁 v5.7.8：[持久学习库位置与显式选择](references/release-v5.7.8.md)。
 

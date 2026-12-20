@@ -33,6 +33,7 @@ import operator
 import re
 import sys
 from pathlib import Path
+from kb_location import selected_or_explicit, scoped_path, chat_scope, add_chat_argument, LocationError
 
 from kb_index import load_embeddings, open_index
 
@@ -391,6 +392,7 @@ def build(main_rows: list[dict], other_rows: list[dict], matched: list[dict],
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    add_chat_argument(parser)
     parser.add_argument("db", help="kb_index.py build 生成的索引")
     parser.add_argument("--main", help="主教材路径前缀（知识库下第一级目录）")
     parser.add_argument("--other", help="副教材路径前缀")
@@ -399,6 +401,15 @@ def main() -> int:
     parser.add_argument("--out", help="写入 Markdown（默认打印到标准输出）")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
+    try:
+        if chat_scope(args.chat_id,required=False) is not None:
+            kb=selected_or_explicit(None,args.chat_id)
+            args.db=str(scoped_path(args.db,kb,args.chat_id))
+            if args.out:args.out=str(scoped_path(args.out,kb,args.chat_id))
+            for sidecar in (Path(args.db).parent/'embeddings.jsonl',):scoped_path(sidecar,kb,args.chat_id)
+    except (LocationError,OSError) as exc:
+        print(str(exc),file=sys.stderr)
+        return 2
     if not math.isfinite(args.min_sim) or not 0.0 <= args.min_sim <= 1.0:
         print("--min-sim 必须是 0 到 1 之间的有限数", file=sys.stderr)
         return 2

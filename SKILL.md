@@ -1,6 +1,6 @@
 ---
 name: study-coach
-description: "通用备考与学习教练，适用于任何有教材和考试的学科（数学、物理、化学、计算机、语言、资格考试）。首次写入前必须询问并确认持久学习库绝对路径，禁止使用 temp、TRAE 临时目录或当前目录默认建库；未选择仍可讲题但不写学习记录。随后收教材、考纲、真题，按 layer/kind/trust/coverage 四标建立资料库并检测缺口；随后按「诊断—讲—例—练—测—退出票」逐讲推进，用真题带练暴露问题，把错误沉淀成可检索卡片。当用户说复习、备考、刷题、讲题、错题、考纲、真题、模拟卷、学习计划、知识点梳理，或说「要考试了帮我准备」「这道题不会」「帮我安排复习」「导入这份试卷」时触发。All teaching output, including isolated math and chemistry symbols in chat, must use delimited LaTeX; no Unicode fallback. Use when the user asks for exam preparation, tutoring, practice problems, mistake review, syllabus alignment, past-paper analysis, or study planning for any subject."
+description: "通用备考与学习教练，适用于任何有教材和考试的学科（数学、物理、化学、计算机、语言、资格考试）。每个对话必须先以真实宿主 ID 或本聊天随机键隔离选择，禁止读取上个对话或旧全局库；首次写入前必须询问并确认持久学习库绝对路径，禁止使用 temp、TRAE 临时目录或当前目录默认建库；未选择仍可讲题但不写学习记录。随后收教材、考纲、真题，按 layer/kind/trust/coverage 四标建立资料库并检测缺口；随后按「诊断—讲—例—练—测—退出票」逐讲推进，用真题带练暴露问题，把错误沉淀成可检索卡片。当用户说复习、备考、刷题、讲题、错题、考纲、真题、模拟卷、学习计划、知识点梳理，或说「要考试了帮我准备」「这道题不会」「帮我安排复习」「导入这份试卷」时触发。All teaching output, including isolated math and chemistry symbols in chat, must use delimited LaTeX; no Unicode fallback. Use when the user asks for exam preparation, tutoring, practice problems, mistake review, syllabus alignment, past-paper analysis, or study planning for any subject."
 ---
 
 # 通用学习教练
@@ -9,15 +9,17 @@ description: "通用备考与学习教练，适用于任何有教材和考试的
 
 学科差异不写在主循环里，全部下沉到 `subjects/<学科>/`。主循环、存储、检索、复习调度对所有学科一致。
 
-## 学习库位置：先询问，再写入
+## 每个对话独立选择持久学习库
 
-每次启动先调用安装目录中的 `scripts/kb_location.py status --json`（只读，无文件创建）。未选择时，必须询问「学习库想长期保存在什么位置？」可建议家目录下 `Documents/StudyCoach/<学科>` 或用户自选持久盘；建议不是授权，不选不创建、不写笔记/记录，仍可直接讲题。
+开场先确定**本对话**标识，再 `kb_location.py status --json`；本聊天已选且可用后，才读取 `session_digest.py`、笔记、复习记录与索引。绝不先读上个对话摘要或沿用全局路径。相同 CWD、学科、标题不是同一对话。
 
-用户确认绝对路径后，首次新建使用 `python <Skill绝对目录>/scripts/kb_location.py select "<已确认的绝对学习库路径>" --create --json`；接入已有库去掉 `--create`，保留所有原数据。也允许已存在的空目录；普通非空文件夹请另选独立子目录。首次空库不复制模板里的示例讲义、卡片或复习状态。
+标识优先级是 `--chat-id`、`STUDY_COACH_CHAT_ID`、实际存在的 `CODEX_THREAD_ID`。不杜撰 TRAE CN 的宿主 ID：缺少真实标识时，调用 `new-chat --json` 生成随机键，仅保留本聊天上下文，后续每条命令重复 `--chat-id '<本聊天键>'`；不放全局 profile、共享文件或学习库。键丢失就停止自动读取，不猜另一会话。
 
-后续跨启动使用 `resolve` 读回已确认的绝对路径；配置固定保存在家目录 `.config/study-coach/location.json`，不随 CWD 改变，工具统一传这个绝对 `--kb`，不得改回相对路径。开场显示当前库；换学科或接入另一库先说明当前选择并问用户是否换库，明确选择才再运行 `select`，不静默混库。
+无键为 `chat_required`，有键未选库为 `selection_required`；都仍可讲题，不读写学习记录。必须询问学习库长期保存位置，可给本聊天独立的持久建议目录；建议不是授权，不选不建。确认后 `select '<绝对路径>' --create --chat-id '<本聊天键>'` 创建空库，接入已有库不加 `--create`；不复制模板样例。以后用同一键 `resolve` 得到绝对 `--kb`，每条常规工具命令也带同一键；不依赖 CWD 或另一个终端的变量。
 
-TEMP/TMP、TRAE CN 临时/缓存目录、相对路径、符号链接或目录联接指向临时区均拒绝。已选库丢失、被替换、无权限、配置损坏时停止写入并说明原因；不重建、不回退 CWD。旧临时库只给无损迁移指引，未经选择不自动搬动、覆盖或清空；详见 `references/knowledge-base.md`。
+选择按 ID 摘要分别保存在家目录 `.config/study-coach/chats/`，不保存原始 ID。开场只显示本聊天当前库；换库只改变本聊天。其他聊天已绑定目录须用户明确共享后 `--share`，父子重叠始终拒绝。v5.7.8 全局配置保留，仅用户明确确认后 `adopt-legacy --confirm` 接入；新对话不自动读旧全局库。已有库缺失、被替换、无权限或配置损坏时停止，不重建、不回退。
+
+所有普通摘要/复习/卡片/导出/索引等入口校验作用域、冲突 `--kb` 和库外 `--out` / 数据库/实际链接；独立显式 fixture 保持兼容。TEMP/TMP、TRAE 临时/缓存与指向临时区的链接仍拒绝，旧临时库不擅自迁移、覆盖或清空。TRAE CN 可实际执行的逐命令流程、并发、共享及升级见 `references/chat-isolation.md`，持久位置细节见 `references/knowledge-base.md`。
 
 ## 第一次使用：先收资料，再开讲
 
@@ -106,7 +108,7 @@ TEMP/TMP、TRAE CN 临时/缓存目录、相对路径、符号链接或目录联
 - **讲题不留空段**：讲题稿七段、追问稿三层；写完跑 `scripts/explain_lint.py --subject <学科>`，缺段不算成稿。校验方式由学科包 `verification.md` 的 `verify` 字段决定（numeric 用数值/特殊值，evidence 用证据/评分点）；追问不重复首讲，第三层要给可核对的验证证据。
 - **多解必须验算**：并列多解时，常规解法排第一且必须完整；每种替代解法都按 `subjects/<学科>/verification.md` 的方式逐条验证，并写清适用与失效条件。来源给 URL + 访问日期；没联网就说「未外部检索」，不把模型记忆说成外部资料。
 - **检索先跑脚本**：要外部解法时先跑 `scripts/web_search.py`（Brave → Yahoo → Bing，零 API Key，结果先过查询词相关性门），读 `status` 与 `providerAttempts`；只有 `status=ok` 才算检索成功，`degraded` 只能当线索并标注「结果偏少 / 未按域名过滤」，`error`（`challenge-detected` / `timeout` / `no-results` / `no-relevant-results`）一律按「未外部检索」降级，并写清失败原因。检索顺序是本地库 → 教材/真题 → B 站 → StackExchange → arXiv；StackExchange 必须先用英文关键词（中文题干用 `--fallback-query` 补英文），只用于验算与反例，不作考纲依据。
-- **开场先浓缩**：新会话先跑 `scripts/session_digest.py`（默认 ≤ 2000 字，只读 `progress.md` 与 `records/*.jsonl`，不读 `notes/`），再按摘要里的指针取单篇；不整库读入，也不靠上下文记忆状态。上下文只能抑制、不能回收，关键状态必须每讲落到 `progress.md`。
+- **开场先绑定，再浓缩**：新会话先确定本对话标识并 resolve 已选库，成功后以同一 --chat-id 跑 `scripts/session_digest.py`（默认 ≤ 2000 字，只读 `progress.md` 与 `records/*.jsonl`，不读 `notes/`），再按摘要里的指针取单篇；不整库读入，也不靠上下文记忆状态。上下文只能抑制、不能回收，关键状态必须每讲落到 `progress.md`。
 - **强制 LaTeX**：所有教学输出强制 LaTeX，包括聊天中的单独数学符号、化学符号、离子、公式和学习者 Markdown。必须使用数学定界符：行内 `$…$`，展示式 `$$` 独占行；例如 $\pi$、$\leq$、$\mathrm{Na}^{+}$。`--target chat` 与 `--target math-chat` 一律执行此契约，纯文本、未知或不支持排版的客户端也不得降为 Unicode。教学 API 和 CLI 禁用旧 Unicode 选项。`--source` 仅供明确的原始资料查看，原样保留教材、用户引文、普通代码、金额和 records，不能充当教学输出。发送前自检：公式和单独符号都有边界、化学正体与电荷上下标正确、没有 Unicode 教学替代或反引号包装。
 - **引用可回指**：引用必须落到 `DOC#页码` 或 URL；指不到就删，不引用没打开过的资料。
 - **纠错回流**：用户指出讲错时，按"改笔记 → 新建卡片并 supersede → 补同考点题 → 记 AI 易错模式"四步处理，不静默改口。
@@ -134,7 +136,7 @@ TEMP/TMP、TRAE CN 临时/缓存目录、相对路径、符号链接或目录联
 | 把知识地图渲染成可导航的结构地图（三档优先级、依赖边、未知区域） | `scripts/structure_map.py` |
 | 做一页 A4 速查表（公式+条件、易混对照、识别信号、陷阱） | `scripts/cheatsheet.py` |
 | 导出 Anki 可导入 TSV（GUID 去重、HTML 卡片，无需 AnkiConnect） | `scripts/export_anki.py` |
-| 新会话开场摘要：只看指针与记录，≤ 2000 字，不读整篇笔记 | `scripts/session_digest.py` |
+| 本对话已选后开场摘要：只看本库指针与记录，≤ 2000 字，不读整篇笔记 | `scripts/session_digest.py` |
 | 讲题稿/追问稿写完后的结构与深度检查（七段 / 三层） | `scripts/explain_lint.py` |
 | 用户要更优解/一题多解，或题目有多种主流方法：检索 B 站、StackExchange、arXiv 并做多解对比 | `references/solution-research.md` |
 | 需要真联网检索 B 站/学术站点（Brave → Yahoo → Bing，零 key、带预算、相关性门与反爬识别） | `scripts/web_search.py` |
@@ -159,6 +161,7 @@ TEMP/TMP、TRAE CN 临时/缓存目录、相对路径、符号链接或目录联
 | 查询每个能力的输入/输出/失败态 | `references/capabilities.json` |
 | 需要固定输出格式与渲染检查 | `references/output-contract.md` |
 | 选型、依赖、何时升级换实现 | `references/tech-stack.md` |
+| 不同对话库隔离 / TRAE 无宿主 ID / 显式共享 | `scripts/kb_location.py`、`references/chat-isolation.md`；先本对话选择，再摘要 |
 | 选择持久学习库 / 查看当前库 / 换库 | `scripts/kb_location.py`（`status` / `resolve` 只读，`select` 显式选择）；`references/knowledge-base.md` |
 | 体检学习库 / 跑 skill 验收 | `scripts/kb_health.py`、`scripts/run_checks.py` |
 
@@ -197,7 +200,7 @@ TEMP/TMP、TRAE CN 临时/缓存目录、相对路径、符号链接或目录联
 
 `notes/` 是叙述层，`records/` 是结构化记录层（追加为主，状态字段可原地更新），`views/` 与 `.index/` 都是可重建的派生层。`02-资料清单.md` 是从 `records/sources.jsonl` 渲染出来的视图，不手改。
 
-`progress.md` 只存指针：当前阶段、最近一讲、下一入口、未闭环缺口、最近事件 ID。每完成一讲或一卷就更新，便于换会话续接。
+`progress.md` 只存指针：当前阶段、最近一讲、下一入口、未闭环缺口、最近事件 ID。每完成一讲或一卷就更新，便于本对话续接；新对话只有用户明确接入或共享同库后才读取。
 
 ## 完成标准
 

@@ -14,9 +14,9 @@ Cards use the multi-line syntax:
     #review
 
 Usage:
-  python export_cards.py --kb 学习库
-  python export_cards.py --kb 学习库 --all --json
-  python export_cards.py --kb 学习库 --out 学习库/notes/cards --dry-run
+  python export_cards.py --chat-id '<本聊天键>' --kb '<已选绝对路径>'
+  python export_cards.py --chat-id '<本聊天键>' --kb '<已选绝对路径>' --all --json
+  python export_cards.py --chat-id '<本聊天键>' --kb '<已选绝对路径>' --out '<已选绝对路径>/notes/cards' --dry-run
 
 Exit codes: 0 = exported; 2 = bad args or missing knowledge base.
 """
@@ -30,6 +30,7 @@ import re
 import sys
 from datetime import date
 from pathlib import Path
+from kb_location import selected_or_explicit, scoped_path, add_chat_argument, LocationError
 from scientific_text import inline_text, adapt, sr_answer, display_warnings
 
 BAD_NAME = re.compile(r'[\\/:*?"<>|#^\[\]\s]+')
@@ -215,14 +216,22 @@ def existing_path(out: Path, cid: str) -> Path | None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--kb", required=True, help="学习库根目录")
+    add_chat_argument(parser)
+    parser.add_argument("--kb", help="学习库根目录")
     parser.add_argument("--out", help="卡片目录，默认 <kb>/notes/cards")
     parser.add_argument("--all", action="store_true", help="含 retired 卡片")
     parser.add_argument("--dry-run", action="store_true", help="只报告，不写文件")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
 
-    kb = Path(args.kb)
+    try:
+        kb = selected_or_explicit(args.kb, args.chat_id)
+        if args.out:
+            args.out = str(scoped_path(args.out, kb, args.chat_id))
+            for item in Path(args.out).glob('*'):scoped_path(item,kb,args.chat_id)
+    except (LocationError, OSError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
     if not kb.is_dir():
         print(f"学习库不存在：{kb}", file=sys.stderr)
         return 2

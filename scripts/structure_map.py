@@ -11,8 +11,8 @@ Borrowed from the 结构地图 SOP in the open study toolkit:
 Output: views/结构地图.md (mermaid mindmap + dependency table + unknowns).
 
 Usage:
-  python structure_map.py --kb 学习库
-  python structure_map.py --kb 学习库 --strict --json
+  python structure_map.py --chat-id '<本聊天键>' --kb '<已选绝对路径>'
+  python structure_map.py --chat-id '<本聊天键>' --kb '<已选绝对路径>' --strict --json
 
 Exit codes: 0 = rendered (warnings allowed); 1 = cycle found, or --strict
 threshold violation; 2 = missing knowledge base or empty map.
@@ -25,6 +25,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from kb_location import selected_or_explicit, scoped_path, add_chat_argument, LocationError
 from scientific_text import table_cell
 
 TIERS = ("必掌握", "高频", "了解")
@@ -286,14 +287,20 @@ def build(kb: Path) -> tuple[str, dict]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--kb", required=True, help="学习库根目录")
+    add_chat_argument(parser)
+    parser.add_argument("--kb", help="学习库根目录")
     parser.add_argument("--out", help="输出文件，默认 <kb>/views/结构地图.md")
     parser.add_argument("--strict", action="store_true", help="门槛未过时退出 1")
     parser.add_argument("--dry-run", action="store_true", help="只报告，不写文件")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
 
-    kb = Path(args.kb)
+    try:
+        kb = selected_or_explicit(args.kb, args.chat_id)
+        if args.out: args.out = str(scoped_path(args.out, kb, args.chat_id))
+    except (LocationError, OSError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
     if not kb.is_dir():
         print(f"学习库不存在：{kb}", file=sys.stderr)
         return 2

@@ -17,7 +17,7 @@ import sys
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from kb_location import selected_or_explicit, LocationError
+from kb_location import scoped_markdown_files, chat_scope, selected_or_explicit, scoped_path, add_chat_argument, LocationError
 from scientific_text import table_cell, adapt
 from record_time import review_order, on_or_before
 
@@ -184,6 +184,7 @@ def render_backlinks(
     errors: list[dict],
     confusions: list[dict],
     generated: str,
+    note_paths=None,
 ) -> tuple[str, int, int]:
     """Scan Markdown for [[...]] links and report inbound references.
 
@@ -192,7 +193,7 @@ def render_backlinks(
     reported as a broken link instead of being silently dropped.
     """
     notes: list[Path] = []
-    for path in sorted(kb.rglob("*.md")):
+    for path in note_paths if note_paths is not None else sorted(kb.rglob("*.md")):
         parts = path.relative_to(kb).parts
         if "views" in parts or any(part.startswith(".") for part in parts):
             continue
@@ -350,11 +351,13 @@ def render_snapshot(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    add_chat_argument(parser)
     parser.add_argument("--kb", help="明确指定学习库；省略时使用已确认的持久库，未选则退出")
     args = parser.parse_args()
 
     try:
-        kb = selected_or_explicit(args.kb)
+        kb = selected_or_explicit(args.kb, args.chat_id)
+        note_paths=scoped_markdown_files(kb) if chat_scope(args.chat_id,required=False) is not None else None
     except (LocationError, OSError) as exc:
         print(str(exc), file=sys.stderr)
         return 2
@@ -381,7 +384,7 @@ def main() -> int:
                 print(f"warning: {path} 曾被手改，已覆盖；views/ 只由脚本生成", file=sys.stderr)
         path.write_text(text, encoding="utf-8")
 
-    backlink_text, targets, broken = render_backlinks(kb, cards, errors, confusions, generated)
+    backlink_text, targets, broken = render_backlinks(kb, cards, errors, confusions, generated, note_paths)
     # 先全部渲染完再落盘：单张视图渲染失败时不留半新半旧的文件集
     rendered = [
         (views / "题型卡片.md", render_cards(cards, generated)),
