@@ -300,7 +300,7 @@ python scripts/route.py --eval evals/routing.jsonl
 - **引用可回指**：`DOC-0001#p58` 或 URL；指不到就删。
 - **本地优先**：教材、真题、作业不外传；外部检索只发必要片段。
 - **三态声明**：每次改动明确说「已应用 / 部分应用 / 需手工」。
-- **LaTeX 优先**：所有默认/自动出口均 LaTeX 优先，包括普通聊天、纯文本、未知或不支持排版的客户端和学习者 Markdown；不因能力标签自动回退。`--target chat` 与 `--target math-chat` 默认均保留数学定界符，默认美元族 `$…$` / `$$`；展示定界符独占行。只有用户明确选择 Unicode 时使用 `--format unicode` 或 `--target unicode`；`--source` 精确保留原始输入。普通代码、金额与 records 不改。
+- **强制 LaTeX**：所有教学输出强制 LaTeX，包括聊天中的单独数学符号、化学符号、离子、公式和学习者 Markdown。必须使用数学定界符：行内 `$…$`，展示式 `$$` 独占行；例如 $\pi$、$\leq$、$\mathrm{Na}^{+}$。`--target chat` 与 `--target math-chat` 一律执行此契约，纯文本、未知或不支持排版的客户端也不得降为 Unicode。教学 API 和 CLI 禁用旧 Unicode 选项。`--source` 仅供明确的原始资料查看，原样保留教材、用户引文、普通代码、金额和 records，不能充当教学输出。发送前自检：公式和单独符号都有边界、化学正体与电荷上下标正确、没有 Unicode 教学替代或反引号包装。
 - **单用户、可解释**：不做掌握度概率预测，不做多 Agent 互评，不引入黑箱记忆。
 
 ## 已知边界

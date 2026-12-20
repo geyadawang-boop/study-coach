@@ -10,6 +10,7 @@ import tempfile
 import unittest
 
 from scientific_text import adapt, html_text, readable_math, sr_answer
+from convert_scientific_unicode import convert_unicode
 
 ROOT = Path(__file__).resolve().parent
 ENV = dict(os.environ, PYTHONUTF8='1')
@@ -36,18 +37,19 @@ class ScientificDisplayTests(unittest.TestCase):
             (r'\ce{^{14}_6C}', '¹⁴₆C')]:
             self.assertEqual(readable_math(source), (expected, None))
         source = 'H2O SO₄²⁻ F₁/F₂ 5′→3′ DNA_A Aa ATP $5 and $10'
-        self.assertEqual(adapt(source)[0], source)
+        self.assertIn(r'$\mathrm{SO}_{4}^{2-}$',adapt(source)[0])
+        self.assertIn('H2O',adapt(source)[0])
         self.assertIn('<em>Pisum sativum</em>', html_text('*Pisum sativum*'))
 
     def test_code_money_and_nonformula(self):
         source = r'cost $5 and $10; escaped \$x\$; `\(x^2\)`; ``$x$``' + '\n```tex\n$\\alpha$\n```\n    $x$\n'
         expected=source.replace(r'`\(x^2\)`','x²').replace('``$x$``','x')
-        self.assertEqual(adapt(source, 'unicode')[0], expected)
+        self.assertEqual(convert_unicode(source)[0], expected)
         self.assertIn('<code>', html_text(r'`print(\"\(x^2\)\")`', mathjax=True))
 
     def test_targets_and_unknown_source(self):
         source = r'F $\frac{x}{2}$, \(\alpha\), $\ce{SO4^2-}$'
-        chat, warnings = adapt(source, 'unicode')
+        chat, warnings = convert_unicode(source)
         self.assertFalse(warnings)
         self.assertNotIn(r'\frac', chat)
         self.assertIn('SO₄²⁻', chat)
@@ -59,7 +61,7 @@ class ScientificDisplayTests(unittest.TestCase):
         self.assertNotIn('science-fallback', anki)
         self.assertNotIn(r'$\frac', anki)
         unknown = r'$\unknown{a+b}$'
-        result, warnings = adapt(unknown, 'unicode')
+        result, warnings = convert_unicode(unknown)
         self.assertIn(r'\unknown{a+b}', result)
         self.assertTrue(warnings)
         matrix = r'$\begin{pmatrix}a&b\\c&d\end{pmatrix}$'
@@ -129,7 +131,7 @@ class ScientificDisplayTests(unittest.TestCase):
             (r'\det A','det A')]
         for source, visible in examples:
             with self.subTest(source=source):
-                result,warnings=adapt('$'+source+'$','unicode')
+                result,warnings=convert_unicode('$'+source+'$')
                 self.assertFalse(warnings)
                 self.assertIn(visible,result)
                 self.assertNotIn('\\begin',result)
@@ -151,13 +153,13 @@ class ScientificDisplayTests(unittest.TestCase):
         underline=ET.fromstring(mathml(r'\underline{x}'))
         self.assertIsNotNone(underline.find('.//m:munder',ns))
         bad=r'\begin{vmatrix}1&2\\3\end{vmatrix}'
-        result,warnings=adapt('$'+bad+'$','unicode')
+        result,warnings=convert_unicode('$'+bad+'$')
         self.assertTrue(warnings)
         self.assertIn('vmatrix',result)
 
     def test_visible_chat_and_explicit_source_mode(self):
-        self.assertEqual(adapt(r'`$\ce{SO4^2-}$`','unicode')[0],'SO₄²⁻')
-        self.assertEqual(adapt(r'$\mathrm{SO}_{4}^{2-}$','unicode')[0],'SO₄²⁻')
+        self.assertEqual(convert_unicode(r'`$\ce{SO4^2-}$`')[0],'SO₄²⁻')
+        self.assertEqual(convert_unicode(r'$\mathrm{SO}_{4}^{2-}$')[0],'SO₄²⁻')
         program='`print("$x^2$")`'
         self.assertEqual(adapt(program)[0],program)
         proc=subprocess.run([sys.executable,str(ROOT/'scientific_text.py'),'--text',r'`$\ce{SO4^2-}$`','--source','--json'],capture_output=True,text=True,encoding='utf-8',env=ENV)
@@ -185,9 +187,8 @@ class ScientificDisplayTests(unittest.TestCase):
         adjacent=render_chat('Given $$x^2$$ done.',delimiters='dollar')[0]
         self.assertEqual(adjacent,'Given \n\n$$\nx^2\n$$\n\n done.')
         self.assertEqual(render_chat(adjacent,delimiters='dollar')[0],adjacent)
-        plain,warnings=render_chat(r'$\frac13$','plain',output_format='unicode')
-        self.assertEqual(plain,'1/3')
-        self.assertFalse(warnings)
+        with self.assertRaises(ValueError):
+            render_chat(r'$\frac13$','plain',output_format='unicode')
         unknown,warnings=render_chat(r'$\frac13$','unknown')
         self.assertEqual(unknown,r'$\frac13$')
         self.assertFalse(warnings)
@@ -220,7 +221,7 @@ class ScientificDisplayTests(unittest.TestCase):
                (r'a\frac{x}{y}','a((x)/(y))'),(r'\frac{1}{xy}','1/(xy)'),
                (r'\frac{a}{bc}','a/(bc)'),(r'\frac{\partial^2f}{\partial x\partial y}','∂²f/(∂x ∂y)')]
         for source,expected in cases:
-            result,warnings=adapt('$'+source+'$','unicode')
+            result,warnings=convert_unicode('$'+source+'$')
             self.assertFalse(warnings)
             self.assertEqual(result.replace('\\_','_'),expected)
         source=r"{a+b}^2+f'(x)+\int\limits_0^1 x\,dx+\operatorname{Var}(X)"
@@ -297,7 +298,8 @@ class ScientificDisplayTests(unittest.TestCase):
         self.assertEqual(render_chat(r'$\frac13$',delimiters='bracket')[0],r'\(\frac13\)')
         for option in (['--format','unicode'],['--target','unicode']):
             proc=subprocess.run([sys.executable,str(ROOT/'scientific_text.py'),'--text',r'$\frac13$','--json']+option,capture_output=True,text=True,encoding='utf-8',env=ENV)
-            self.assertEqual(json.loads(proc.stdout)['text'],'1/3')
+            self.assertEqual(proc.returncode,2)
+            self.assertIn('invalid choice',proc.stderr)
         raw=r'$\ce{[Cu(NH3)4]2+}$'
         preserved,warnings=render_chat(raw)
         self.assertEqual(preserved,raw)
@@ -335,7 +337,7 @@ class ScientificDisplayTests(unittest.TestCase):
         source = r'\begin{vmatrix}a&b\\|x|&d\end{vmatrix}'
         self.assertIn(source, render_chat('$$'+source+'$$')[0])
         self.assertIn(source, html.unescape(html_text('$$'+source+'$$', mathjax=True)))
-        self.assertIn(source, adapt('$$'+source+'$$', 'anki')[0])
+        self.assertIn(source, html.unescape(adapt('$$'+source+'$$', 'anki')[0]))
         self.assertIn(r'\Vert x\Vert', render_chat(r'$\|x\|$')[0])
         cell=table_cell(render_chat('$$'+source+'$$')[0])
         self.assertIn(r'\\\vert x\vert', cell)
@@ -357,7 +359,7 @@ class ScientificDisplayTests(unittest.TestCase):
     def test_anki_multiline_comments_do_not_consume_later_rows(self):
         source='x=1 % first row\n+y'
         self.assertIn('% first row\n+y', html.unescape(html_text('$$'+source+'$$',mathjax=True)))
-        self.assertIn('% first row\n+y', adapt('$$'+source+'$$','anki')[0])
+        self.assertIn('% first row\n+y', html.unescape(adapt('$$'+source+'$$','anki')[0]))
 
     def test_each_hydrate_in_a_reaction_is_preserved(self):
         source=r'\ce{CuSO4.5H2O + CoCl2.6H2O}'
@@ -453,6 +455,46 @@ class ScientificDisplayTests(unittest.TestCase):
             self.assertIn(r'$\vert x\vert$',line)
             self.assertIn(r'$\Vert v\Vert$',line)
             self.assertNotIn('$$',line)
+
+
+    def test_teaching_requires_latex_for_isolated_scientific_symbols(self):
+        from scientific_text import render_chat
+        text='圆周率 π；比较 ≤；离子 Na⁺；水 H₂O；普通 Aa ATP DNA 5 and 10'
+        result,warnings=render_chat(text)
+        self.assertFalse(warnings)
+        for expected in (r'$\pi$',r'$\leq$',r'$\mathrm{Na}^{+}$',r'$\mathrm{H}_{2}\mathrm{O}$'):
+            self.assertIn(expected,result)
+        self.assertIn('普通 Aa ATP DNA 5 and 10',result)
+        self.assertEqual(render_chat(result)[0],result)
+        code='`π Na⁺`\n```python\nprint("≤")\n```\n    Na⁺\n'
+        self.assertEqual(render_chat(code)[0],code)
+        with self.assertRaises(ValueError): adapt('$x$','unicode')
+        source='$π ≤ x²$'
+        self.assertNotRegex(render_chat(source)[0],'[π≤²]')
+        self.assertIn(r'\sin x',__import__('scientific_text').table_cell('$$\\sin%proof\nx$$'))
+
+
+    def test_symbol_runs_links_and_chemistry_order(self):
+        from scientific_text import render_chat, teaching_latex_issues, segments
+        for source in ('π≤3.14','x≤y','5′→3′','√16','√','25°C','∫₀¹','∇²f','×','÷'):
+            result,warnings=render_chat(source)
+            self.assertFalse(warnings)
+            self.assertEqual(len(list(segments(result))),1)
+            self.assertEqual(list(segments(result))[0][0],'math')
+            self.assertFalse(teaching_latex_issues(result))
+            self.assertEqual(render_chat(result)[0],result)
+        self.assertIn(r'$\sqrt{16}$',render_chat('√16')[0])
+        self.assertIn(r'$\surd$',render_chat('√')[0])
+        self.assertIn(r'$25^{\circ}\mathrm{C}$',render_chat('温度为25°C')[0])
+        self.assertIn(r'\text{中文…}',render_chat(r'$x+\text{中文…}$')[0])
+        protected='[π](https://x/α) https://x/β 错题 · 概念 '+r'C:\notes\π.md'
+        self.assertEqual(render_chat(protected)[0],protected)
+        result,warnings=render_chat(r'$\ce{H2 → H2}$')
+        self.assertFalse(warnings)
+        self.assertNotIn(r'\ce',result)
+        self.assertIn(r'\rightarrow',result)
+        self.assertTrue(teaching_latex_issues('π ≤ Na⁺'))
+        self.assertFalse(teaching_latex_issues(r'$\pi$ $\leq$ $\mathrm{Na}^{+}$'))
 
 if __name__ == '__main__':
     unittest.main()

@@ -2,7 +2,7 @@
   "name": "study-coach",
   "version": "5.7.7",
   "private": true,
-  "description": "通用学习教练 Agent Skill：把教材、考纲、真题变成可恢复的备考流水线",
+  "description": "通用学习教练 Agent Skill：把教材、考纲、真题变成可恢复的备考流水线；教学数学和化学符号强制 LaTeX",
   "license": "UNLICENSED",
   "repository": {
     "type": "git",

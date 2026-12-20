@@ -1574,13 +1574,17 @@ def check_privacy(root: Path) -> list[dict]:
 
 
 def check_render_rules(root: Path) -> list[dict]:
-    """Guides must enforce universal LaTeX defaults and explicit Unicode/source."""
+    """Guides must enforce mandatory delimited LaTeX without teaching Unicode bypasses."""
     out: list[dict] = []
     expectations = [
-        ("references/output-contract.md", ("## 对话输出", "math-chat", "--target chat", "--format unicode", "所有默认", "--source")),
-        ("subjects/calculus/render.md", ("对话回复", "math-chat", "--target chat", "--format unicode", "所有默认", "--source")),
-        ("SKILL.md", ("LaTeX 优先", "math-chat", "--target chat", "--format unicode", "所有默认", "--source")),
+        ("references/output-contract.md", ("## 对话输出", "math-chat", "--target chat", "强制 LaTeX", "单独数学符号", "--source")),
+        ("subjects/calculus/render.md", ("对话回复", "math-chat", "--target chat", "强制 LaTeX", "单独数学符号", "--source")),
+        ("SKILL.md", ("强制 LaTeX", "math-chat", "--target chat", "强制 LaTeX", "单独数学符号", "--source")),
     ]
+    expectations.extend([
+        (rel, ('强制 LaTeX','单独数学符号','禁用旧 Unicode'))
+        for rel in ('README.md','references/scientific-display.md','subjects/biology/render.md','subjects/chemistry/render.md')
+    ])
     for rel, needles in expectations:
         path = root / rel
         if not path.is_file():
@@ -1590,6 +1594,13 @@ def check_render_rules(root: Path) -> list[dict]:
         for needle in needles:
             if needle not in text:
                 out.append(finding("error", f"{rel} 缺渲染规则「{needle}」"))
+    for rel,_ in expectations:
+        text=(root/rel).read_text(encoding='utf-8')
+        if '只有用户明确选择 Unicode 时使用' in text or '旧 chat 保持纯文本' in text:
+            out.append(finding('error',f'{rel} 仍包含过期 Unicode 教学例外'))
+    skill=(root/'SKILL.md').read_text(encoding='utf-8').split('---',2)[1]
+    if 'isolated math and chemistry symbols in chat' not in skill:
+        out.append(finding('error','SKILL description 缺聊天独立符号强制规则'))
     return out
 
 

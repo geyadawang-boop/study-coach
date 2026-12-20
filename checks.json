@@ -164,7 +164,7 @@
     {
       "id": "render_rules",
       "level": "error",
-      "desc": "对话输出按客户端能力选择：支持数学或用户指定时 math-chat 默认 LaTeX，旧 chat 保持纯文本，source 明确保留；output-contract/render/SKILL 同步"
+      "desc": "所有教学描述强制带边界LaTeX，聊天独立数学/化学符号同样执行；无Unicode教学例外，source仅原文查看；SKILL/路由/学科规则同步"
     },
     {
       "id": "export_and_backlinks",
@@ -194,7 +194,7 @@
     {
       "id": "scientific_display",
       "level": "error",
-      "desc": "所有默认情况LaTeX优先、显式Unicode/source、标准TeX化学、Markdown表格数学及协议分目标展示：聊天/Obsidian/Anki/离线HTML、代码金额保护、分数作用域、化学电荷及生物Unicode、旧笔记迁移与SR段落、表格/结构图符号"
+      "desc": "强制LaTeX教学API和CLI、单独科学符号、标准TeX化学、表格/Anki/离线协议、代码金额和records保护、回归及SR迁移"
     }
   ]
 }
