@@ -57,3 +57,8 @@
 {"id":"RT-57","input":"已有临时学习库怎么无损迁移","expect":"scripts/kb_location.py"}
 {"id":"RT-58","input":"不同对话的知识库隔离，别串库","expect":"scripts/kb_location.py"}
 {"id":"RT-59","input":"TRAE没有会话ID怎么每条命令传chat-id","expect":"scripts/kb_location.py"}
+{"id":"RT-60","input":"来一轮主动回忆","expect":"scripts/review_schedule.py"}
+{"id":"RT-61","input":"今天别出新卡","expect":"scripts/review_schedule.py"}
+{"id":"RT-62","input":"想刷一轮卡片","expect":"scripts/review_schedule.py"}
+{"id":"RT-63","input":"只有三分钟，先过掉该复习的旧卡","expect":"scripts/review_schedule.py"}
+{"id":"RT-64","input":"课程大纲还没拿到，只知道老师圈的考试边界","expect":"references/source-layers.md"}

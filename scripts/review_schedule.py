@@ -36,6 +36,7 @@ from pathlib import Path
 from kb_location import selected_or_explicit, scoped_path, add_chat_argument, LocationError
 
 from record_time import zone, review_time, review_order, persisted_due
+from review_queue import build_queue, valid_history
 LADDER = {1: 1, 2: 3, 3: 7, 4: 16}
 LADDER_LONG = 35
 REV_ID = re.compile(r"^REV-(\d{4,})$")
@@ -183,6 +184,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     add_chat_argument(parser)
     parser.add_argument("--kb", help="学习库根目录")
+    parser.add_argument('--queue',action='store_true',help='只读主动回忆：先到期再有限新卡，仅输出正面，不评分或写记录')
+    parser.add_argument('--limit',type=int,help='本轮总题数上限（queue 默认10）')
+    parser.add_argument('--new-limit',type=int,help='本轮新卡上限（queue 默认2）；0表示只复习')
     parser.add_argument("--card", action="append", help="只看该卡（可重复）")
     parser.add_argument("--grade", action="append", default=[], help="模拟评分 CARD:1-4（可重复）")
     parser.add_argument("--at", help="评分/到期基准时间，默认取当前真实时间（YYYY-MM-DD 或 ISO 时间）")
@@ -191,6 +195,12 @@ def main() -> int:
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
 
+    if args.queue and (args.record or args.grade):
+        parser.error('--queue 是只读出题，不能同时 --grade 或 --record；作答后另行明确评分')
+    if not args.queue and (args.limit is not None or args.new_limit is not None):
+        parser.error('--limit/--new-limit 仅与 --queue 一起使用')
+    if any(value is not None and value<0 for value in (args.limit,args.new_limit)):
+        parser.error('--limit/--new-limit 不能小于0')
     try:
         kb = selected_or_explicit(args.kb, args.chat_id)
     except (LocationError, OSError) as exc:
@@ -212,6 +222,17 @@ def main() -> int:
         print(str(exc), file=sys.stderr)
         return 2
 
+    if args.queue:
+        cards,bad_cards=load(kb/'records/cards.jsonl')
+        reviews,bad_reviews=load(kb/'records/reviews.jsonl')
+        payload=build_queue(cards,reviews,at,10 if args.limit is None else args.limit,2 if args.new_limit is None else args.new_limit,args.card)
+        payload['skipped_lines']={'cards':bad_cards,'reviews':bad_reviews}
+        if args.json:print(json.dumps(payload,ensure_ascii=False,indent=2))
+        else:
+            counts=payload['counts']
+            print(f"本轮 {len(payload['items'])} 题；剩余到期 {counts['remaining_due']}，新卡 {counts['remaining_new']}；稍后到期 {counts['future']}，历史待核 {counts['undated']}")
+            for item in payload['items']:print(f"{item['card_id']} [{item['kind']}] {item['prompt']}")
+        return 0
     known = card_ids(kb)
     if args.record:
         if not grades:
@@ -255,8 +276,7 @@ def main() -> int:
     cards_out: list[dict] = []
     states: dict[str, dict] = {}
     for card_id in selected:
-        history = ordered([row for row in by_card.get(card_id, [])
-                           if (when := review_time(row.get("ts"))) is None or when <= at])  # 协议要求按真实时刻顺序重建状态
+        history = valid_history(by_card.get(card_id, []),at,warnings)
         if card_id not in known:
             warnings.append(f"{card_id} 不在 cards.jsonl 中，按新卡排期")
         if engine == "fsrs":

@@ -17,9 +17,11 @@ import argparse
 import json
 import re
 import sys
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from kb_location import selected_or_explicit, add_chat_argument, LocationError
+from record_time import zone
+from review_queue import review_state
 
 ID_SPEC = {
     "cards": ("CARD", 4),
@@ -92,7 +94,7 @@ def old_enough(value: str, cutoff: date) -> bool:
 
 def check(kb: Path, today: str | None = None) -> Report:
     rep = Report()
-    today = today or date.today().isoformat()
+    today = today or datetime.now(zone()).date().isoformat()
     try:
         today_date = date.fromisoformat(today)
     except ValueError:
@@ -197,20 +199,14 @@ def check(kb: Path, today: str | None = None) -> Report:
         if rating not in RATINGS:
             rep.add("error", "review_rating", f"{rid} rating={rating} 不在 1–4")
 
-    latest: dict[str, tuple[tuple[str, str], dict]] = {}
-    for review in reviews:
-        card_id = str(review.get("card_id") or "")
-        if not card_id:
-            continue
-        key = (str(review.get("ts") or ""), str(review.get("id") or ""))
-        if card_id not in latest or key >= latest[card_id][0]:
-            latest[card_id] = (key, review)
-
-    overdue = sorted(
-        (str(r.get("due") or ""), cid)
-        for cid, (_, r) in latest.items()
-        if str(r.get("due") or "") and str(r.get("due")) < today
-    )
+    state = review_state(cards, reviews, today_date)
+    # Health is a calendar-day audit: warn for previous-day backlog, while the
+    # queue/digest answer "due at this instant" using the same valid history.
+    overdue = [
+        (when.astimezone(zone()).date().isoformat(), card_id)
+        for when, card_id in state['due']
+        if when.astimezone(zone()).date() < today_date
+    ]
     shown, more = _tail(overdue, 10)
     for due, cid in shown:
         rep.add("warn", "review_overdue", f"{cid} 到期 {due} 未复习")

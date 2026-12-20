@@ -1,6 +1,6 @@
 ---
 name: study-coach
-description: "通用备考与学习教练，适用于任何有教材和考试的学科（数学、物理、化学、计算机、语言、资格考试）。每个对话必须先以真实宿主 ID 或本聊天随机键隔离选择，禁止读取上个对话或旧全局库；首次写入前必须询问并确认持久学习库绝对路径，禁止使用 temp、TRAE 临时目录或当前目录默认建库；未选择仍可讲题但不写学习记录。随后收教材、考纲、真题，按 layer/kind/trust/coverage 四标建立资料库并检测缺口；随后按「诊断—讲—例—练—测—退出票」逐讲推进，用真题带练暴露问题，把错误沉淀成可检索卡片。当用户说复习、备考、刷题、讲题、错题、考纲、真题、模拟卷、学习计划、知识点梳理，或说「要考试了帮我准备」「这道题不会」「帮我安排复习」「导入这份试卷」时触发。All teaching output, including isolated math and chemistry symbols in chat, must use delimited LaTeX; no Unicode fallback. Use when the user asks for exam preparation, tutoring, practice problems, mistake review, syllabus alignment, past-paper analysis, or study planning for any subject."
+description: "通用备考与学习教练，适用于任何有教材和考试的学科（数学、物理、化学、计算机、语言、资格考试）。每个对话必须先以真实宿主 ID 或本聊天随机键隔离选择，禁止读取上个对话或旧全局库；首次写入前必须询问并确认持久学习库绝对路径，禁止使用 temp、TRAE 临时目录或当前目录默认建库；未选择仍可讲题但不写学习记录。随后收教材、考纲、真题，按 layer/kind/trust/coverage 四标建立资料库并检测缺口；随后按「诊断—讲—例—练—测—退出票」逐讲推进，用真题带练暴露问题，把错误沉淀成可检索卡片。当用户说主动回忆、刷卡、只复习不出新卡、复习、备考、刷题、讲题、错题、考纲、真题、模拟卷、学习计划、知识点梳理，或说「要考试了帮我准备」「这道题不会」「帮我安排复习」「导入这份试卷」时触发。All teaching output, including isolated math and chemistry symbols in chat, must use delimited LaTeX; no Unicode fallback. Use when the user asks for exam preparation, tutoring, practice problems, mistake review, syllabus alignment, past-paper analysis, or study planning for any subject."
 ---
 
 # 通用学习教练
@@ -20,6 +20,12 @@ description: "通用备考与学习教练，适用于任何有教材和考试的
 选择按 ID 摘要分别保存在家目录 `.config/study-coach/chats/`，不保存原始 ID。开场只显示本聊天当前库；换库只改变本聊天。其他聊天已绑定目录须用户明确共享后 `--share`，父子重叠始终拒绝。v5.7.8 全局配置保留，仅用户明确确认后 `adopt-legacy --confirm` 接入；新对话不自动读旧全局库。已有库缺失、被替换、无权限或配置损坏时停止，不重建、不回退。
 
 所有普通摘要/复习/卡片/导出/索引等入口校验作用域、冲突 `--kb` 和库外 `--out` / 数据库/实际链接；独立显式 fixture 保持兼容。TEMP/TMP、TRAE 临时/缓存与指向临时区的链接仍拒绝，旧临时库不擅自迁移、覆盖或清空。TRAE CN 可实际执行的逐命令流程、并发、共享及升级见 `references/chat-isolation.md`，持久位置细节见 `references/knowledge-base.md`。
+
+## 来一轮主动回忆 / 时间紧只复习
+
+用户想刷卡或测试回忆时，先确认本对话已选库与已学范围，再运行 `review_schedule.py --queue --limit 10 --new-limit 2 --json`（带同一 --chat-id 与绝对 --kb）；时间紧或不要新卡用 `--new-limit 0`。默认先到期再有限新卡，报告剩余数，不抽未到时卡；退役、孤儿及被 supersedes 更正的旧卡跳过。
+
+题单只读且仅正面，不夹带 --grade/--record。每次只问一道并等待作答；先反馈答对部分和具体缺口，给提示/再试机会，需要时再解释。用户明确确认评分后才另行 --grade ... --record；跳过不记分，不把提示后复述当独立掌握。题单与进度仅留本聊天，禁止读其他对话答案。强制 LaTeX 不变；完整流程和本轮同类项目对标见 `references/active-recall.md`，共享资格逻辑为 `scripts/review_queue.py`。
 
 ## 第一次使用：先收资料，再开讲
 
@@ -131,6 +137,7 @@ description: "通用备考与学习教练，适用于任何有教材和考试的
 | 切题质检、schema/题数/总分/题型分布核对 | `scripts/intake_check.py` |
 | 从页面文本/OCR 结果切出题目草稿（标待核与疑似边界） | `scripts/slice_questions.py` |
 | 多栏/跨页试卷：先自动提案题号区域，模型复核 bbox 后裁图逐区取文 | `scripts/page_regions.py --suggest`，复核后可 `--template` 手填 |
+| 限量主动回忆 / 刷一轮卡 / 不出新卡 | `scripts/review_schedule.py --queue`、`references/active-recall.md`；先正面、等作答、明确评分 |
 | 复习排期：回放复习历史，算下次间隔与到期日 | `scripts/review_schedule.py` |
 | 把卡片导出成 Obsidian 每卡一文件（`::` 多行卡 + `#review`，路径稳定不丢复习进度） | `scripts/export_cards.py` |
 | 把知识地图渲染成可导航的结构地图（三档优先级、依赖边、未知区域） | `scripts/structure_map.py` |

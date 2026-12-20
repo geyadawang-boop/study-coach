@@ -2,7 +2,7 @@
 
 > 一个可以直接加载进 Agent 的备考 Skill：把教材、考纲、真题变成一条可恢复的「诊断—讲—例—练—测—复习」流水线。
 
-![checks](https://img.shields.io/badge/checks-41%20declared-brightgreen)
+![checks](https://img.shields.io/badge/checks-42%20declared-brightgreen)
 ![python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![deps](https://img.shields.io/badge/core%20deps-stdlib--only-lightgrey)
 
@@ -131,6 +131,17 @@ Brave → Yahoo → Bing 顺序回退，`status=ok` 即停；结果带标题与�
 - 习题册导出：Markdown / 可打印 HTML，题目区与答案区分开。
 - 周报：事件、退出票、复习、错题、困惑一次汇总。
 
+## 想刷一轮卡片
+
+说「来一轮主动回忆」「今天别出新卡」即可进入逐题练习。先确认本聊天已选持久库与已学范围，再只读生成题单：
+
+```powershell
+python "$SkillRoot/scripts/review_schedule.py" --chat-id '<本聊天键>' --kb "$KB" --queue --limit 10 --new-limit 2 --json
+# 时间紧，只复习到期卡：--limit 5 --new-limit 0
+```
+
+本轮总量默认 10，新卡最多 2，0 可禁新卡；先到期，展示剩余数，只输出正面、强制 LaTeX。聊天每次只问一题，先具体反馈与提示重试，需要时再解答；明确确认评分后才单独写复习记录，跳过不记分。不会把只读题单当完成记录或每日累计额度。见 [主动回忆与 Anki / Obsidian SR / DeepTutor / 同类 Skill 的取舍](references/active-recall.md)。
+
 ## 快速开始
 
 ### 1. 安装
@@ -180,12 +191,12 @@ pip install sympy           # 步骤等价与特殊值验算
 仓库带 `package.json` 与零依赖安装器，只做本地 / Release 分发，不发布 npm registry：
 
 ```bash
-npm pack                                    # 产出 study-coach-5.7.9.tgz
-npx ./study-coach-5.7.9.tgz install --dest ~/.trae-cn/skills/study-coach
-npx ./study-coach-5.7.9.tgz doctor --dest ~/.trae-cn/skills/study-coach
+npm pack                                    # 产出 study-coach-5.8.0.tgz
+npx ./study-coach-5.8.0.tgz install --dest ~/.trae-cn/skills/study-coach
+npx ./study-coach-5.8.0.tgz doctor --dest ~/.trae-cn/skills/study-coach
 ```
 
-`install` 只覆盖同名文件，不删除目标目录里的任何内容；目标已有 `SKILL.md` 时要加 `--force`。`doctor` 会调用 Python 跑 41 项验收，所以 Python 3.11+（推荐 3.12 / 3.13）是硬要求，低于 3.11 会直接给出提示并以 2 退出，npm 只负责搬文件。
+`install` 只覆盖同名文件，不删除目标目录里的任何内容；目标已有 `SKILL.md` 时要加 `--force`。`doctor` 会调用 Python 跑 42 项验收，所以 Python 3.11+（推荐 3.12 / 3.13）是硬要求，低于 3.11 会直接给出提示并以 2 退出，npm 只负责搬文件。
 
 ### 3. 第一次对话
 
@@ -240,7 +251,7 @@ Skill 会先收「主教材 / 考纲 / 考试信息」三件套，再按三层�
 study-coach/
 ├── SKILL.md                 # 技能入口：触发语、主循环、硬规则、完成标准
 ├── package.json             # npm pack 清单，version 与 git tag 对齐
-├── checks.json              # 41 项验收清单
+├── checks.json              # 42 项验收清单
 ├── references/              # 9 份协议文档 + capabilities.json（32 项能力契约）
 │   ├── source-layers.md     # 资料分层、冲突裁决、缺口检测
 │   ├── lecture-and-drill.md # 九步讲义循环、七段讲题、三层追问
@@ -266,7 +277,7 @@ study-coach/
 
 ```bash
 python scripts/run_checks.py --skill-root .
-# passed=40 failed=0 skipped=1     ← skipped 是 kb_health，未指定 --kb 不体检
+# passed=41 failed=0 skipped=1     ← skipped 是 kb_health，未指定 --kb 不体检
 
 python scripts/run_checks.py --skill-root . --kb <你的学习库>
 # passed=38 failed=0 skipped=1
@@ -281,7 +292,7 @@ python scripts/route.py --eval evals/routing.jsonl
 
 | 项目 | 数量 / 结果 |
 | --- | --- |
-| 验收检查 | 41 项；带 `--kb` 时 41 PASS，不带时 40 PASS + 1 SKIP |
+| 验收检查 | 42 项；带 `--kb` 时 42 PASS，不带时 41 PASS + 1 SKIP |
 | 可执行脚本 | 28 个 |
 | 能力契约 | 32 项，entry/reference 全部指向真实文件 |
 | 行为评测 | 27 条 |
@@ -307,7 +318,7 @@ python scripts/route.py --eval evals/routing.jsonl
 
 这些数字由脚本产出，不靠 README 自证；`run_checks.py` 会检查 `checks.json` 与实现是否一致。
 
-需要说清口径：41 项验收是**格式与工程约束**（schema、退出码、字段、降级路径、样例可跑），`explain_lint.py` 只检查段落、结构与可识别的 LaTeX 展示问题，两者都不判断讲课内容在学科上是否正确。教学质量仍要靠真题对错、退出票与人工复核来验收，不能把「全 PASS」当成学科正确率证明。
+需要说清口径：42 项验收是**格式与工程约束**（schema、退出码、字段、降级路径、样例可跑），`explain_lint.py` 只检查段落、结构与可识别的 LaTeX 展示问题，两者都不判断讲课内容在学科上是否正确。教学质量仍要靠真题对错、退出票与人工复核来验收，不能把「全 PASS」当成学科正确率证明。
 
 ## 设计原则
 
@@ -350,6 +361,8 @@ python scripts/route.py --eval evals/routing.jsonl
 4. 如果涉及讲题，附上哪一段缺失。
 
 新增规则时按「改协议 → 加 fixture → 加检查」走，避免只改文档不落测试。
+
+版本 v5.8.0：[限量主动回忆与精确到期](references/release-v5.8.0.md)。
 
 补丁 v5.7.9：[每个对话独立选择与防串库](references/release-v5.7.9.md)。
 
