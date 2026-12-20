@@ -17,10 +17,11 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from kb_location import selected_or_explicit, scoped_path, add_chat_argument, LocationError
-from record_time import review_order, on_or_before
+from record_time import zone, review_time
+from review_queue import review_state, cutoff, valid_rating
 
 TRUNCATE_NOTE = "\n…（已截断，完整内容在 records/ 与 progress.md）"
 
@@ -58,7 +59,10 @@ def short(value: object, limit: int = 60) -> str:
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
-def build(kb: Path, days: int, at: date) -> tuple[str, dict]:
+def build(kb: Path, days: int, at: date | datetime) -> tuple[str, dict]:
+    requested=at
+    clock=cutoff(at)
+    at=clock.astimezone(zone()).date()
     start = at - timedelta(days=days - 1)
     read_files: list[str] = []
     skipped = 0
@@ -107,30 +111,24 @@ def build(kb: Path, days: int, at: date) -> tuple[str, dict]:
         lines.append("- （窗口内无事件）")
     lines.append("")
 
-    window_reviews = [r for r in reviews if (d := row_date(r)) and start <= d <= at]
-    latest: dict[str, dict] = {}
-    for review in reviews:
-        cid = str(review.get("card_id") or "")
-        if cid and on_or_before(review, at) and (cid not in latest or review_order(review) >= review_order(latest[cid])):
-            latest[cid] = review
-    due = []
-    for cid, review in latest.items():
-        due_raw = str(review.get("due") or "")[:10]
-        try:
-            due_date = date.fromisoformat(due_raw)
-        except ValueError:
-            continue
-        if due_date <= at:
-            due.append((due_date, cid))
-    due.sort()
+    window_reviews = [
+        row for row in reviews
+        if valid_rating(row)
+        and (when := review_time(row.get('ts'))) is not None
+        and when <= clock
+        and start <= when.astimezone(zone()).date() <= at
+    ]
+    state=review_state(cards,reviews,clock)
+    latest=state['latest']
+    due=[(when.astimezone(zone()).date(),key) for when,key in state['due']]
     lines += ["## 复习", ""]
-    if latest:
+    if latest or window_reviews:
         overdue = f"，最早 {due[0][0].isoformat()}（{due[0][1]}）" if due else ""
         lines.append(
             f"- {days} 天内复习 {len(window_reviews)} 次；到期 {len(due)} 张{overdue}"
         )
     else:
-        lines.append("- （暂无复习记录：先建卡并跑 review_schedule.py）")
+        lines.append("- 复习 0 次；到期 0 张（暂无有效复习记录：先建卡并跑 review_schedule.py）")
     lines.append("")
 
     open_errors = [
@@ -184,7 +182,10 @@ def build(kb: Path, days: int, at: date) -> tuple[str, dict]:
     meta = {
         "kb": kb.as_posix(),
         "days": days,
-        "at": at.isoformat(),
+        "at": requested.isoformat(),
+        "due_as_of": clock.isoformat(),
+        "reviewCount": len(window_reviews),
+        "dueCount": len(due),
         "chars": len(text),
         "skippedLines": skipped,
         "readFiles": read_files,
@@ -198,7 +199,7 @@ def main() -> int:
     parser.add_argument("--kb", help="学习库根目录")
     parser.add_argument("--max-chars", type=int, default=2000, help="输出字符上限（默认 2000）")
     parser.add_argument("--days", type=int, default=7, help="回看天数（默认 7）")
-    parser.add_argument("--at", help="基准日 YYYY-MM-DD，默认今天")
+    parser.add_argument("--at", help="到期按当前时刻；可传ISO时间。YYYY-MM-DD保留按整日查看历史")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
 
@@ -217,7 +218,11 @@ def main() -> int:
         print("--days 必须 ≥ 1", file=sys.stderr)
         return 2
     try:
-        at = date.fromisoformat(args.at) if args.at else date.today()
+        if not args.at:at=datetime.now(zone())
+        elif len(args.at)==10:at=date.fromisoformat(args.at)
+        else:
+            at=datetime.fromisoformat(args.at)
+            if at.tzinfo is None:at=at.replace(tzinfo=zone())
     except ValueError:
         print(f"--at 不是合法日期：{args.at}", file=sys.stderr)
         return 2

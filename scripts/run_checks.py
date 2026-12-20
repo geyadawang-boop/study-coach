@@ -3049,6 +3049,12 @@ def check_integration_regressions(root: Path) -> list[dict]:
     return []
 
 
+def check_recall_queue(root: Path) -> list[dict]:
+    proc = subprocess.run([sys.executable,str(root/'scripts/test_recall_queue.py')],
+                          capture_output=True,text=True,encoding='utf-8',errors='replace')
+    return [finding('error',proc.stdout+proc.stderr)] if proc.returncode else []
+
+
 def check_chat_isolation(root: Path) -> list[dict]:
     proc = subprocess.run([sys.executable,str(root/'scripts/test_chat_isolation.py')],
                           capture_output=True,text=True,encoding='utf-8',errors='replace')
@@ -3080,6 +3086,7 @@ def check_scientific_display(root: Path) -> list[dict]:
 
 
 CHECKS = {
+    "recall_queue": lambda root, kb: check_recall_queue(root),
     "chat_isolation": lambda root, kb: check_chat_isolation(root),
     "kb_location": lambda root, kb: check_kb_location(root),
     "scientific_display": lambda root, kb: check_scientific_display(root),
