@@ -338,13 +338,17 @@ def wrap_scientific_symbols(text,delimiters='dollar'):
 
 
 def _wrap_scientific_run(text,left,right):
-    chemistry=r'(?<![A-Za-z0-9])(?:[A-Z][a-z]?[₀-₉]*)+[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]*(?![A-Za-z0-9])'
+    unicode_species=r'(?:[0-9]+(?:\.[0-9]+)?)?(?:[A-Z][a-z]?[₀-₉]*)+[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]*'
+    ascii_species=r'(?:[0-9]+(?:\.[0-9]+)?)?(?:H2O|CO2|Na\+|SO4\^2-)'
+    species=r'(?:'+ascii_species+'|'+unicode_species+')'
+    chemistry=r'(?<![A-Za-z0-9])'+species+r'(?:[ \t]*(?:\+|→|←|⇌|->|<=>)[ \t]*'+species+r')*(?![A-Za-z0-9])'
     out=[]
     start=0
     for match in re.finditer(chemistry,text):
-        if not re.search('[₀-₉⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]',match.group()): continue
+        raw=match.group()
+        if not re.search('[₀-₉⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]',raw) and not re.search(r'H2O|CO2|Na\+|SO4\^2-',raw): continue
         out.append(_wrap_math_glyphs(text[start:match.start()],left,right))
-        out.append(left+trim_math_end(chemistry_latex(match.group()))+right)
+        out.append(left+trim_math_end(chemistry_latex(raw))+right)
         start=match.end()
     out.append(_wrap_math_glyphs(text[start:],left,right))
     return ''.join(out)
@@ -354,7 +358,7 @@ def _wrap_math_glyphs(text,left,right):
     greek='αβγδεθλμνξπρστφχψωΓΔΘΛΞΠΣΦΨΩ'
     glyphs=greek+'≤≥≠≈≡∞×÷±∓→←↔⇌∈∉⊂⊆∪∩∂∇∀∃∑∏∫ℤℝℕℚℂ√'
     atom=r'(?:[0-9]+(?:\.[0-9]+)?|[A-Za-z]|['+greek+r'∞ℤℝℕℚℂ])(?:[₀-₉⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻′]*)'
-    pattern=r'(?<![A-Za-z0-9])(?:'+atom+r'(?:\s*[≤≥≠≈≡±∓→←↔∈∉+*/=−-]\s*'+atom+r')*|√\s*'+atom+r'|['+glyphs+r'][₀-₉⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]*(?:[A-Za-z])?)(?![A-Za-z0-9])'
+    pattern=r'(?<![A-Za-z0-9])(?:'+atom+r'(?:\s*[≤≥≠≈≡×÷±∓→←↔∈∉+*/=−-]\s*'+atom+r')*|√\s*'+atom+r'|['+glyphs+r'][₀-₉⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]*(?:[A-Za-z])?)(?![A-Za-z0-9])'
     def convert(match):
         value=match.group()
         if not any(c in glyphs+'₀₁₂₃₄₅₆₇₈₉⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻′' for c in value): return value

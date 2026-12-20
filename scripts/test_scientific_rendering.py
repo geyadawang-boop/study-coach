@@ -38,7 +38,7 @@ class ScientificDisplayTests(unittest.TestCase):
             self.assertEqual(readable_math(source), (expected, None))
         source = 'H2O SO₄²⁻ F₁/F₂ 5′→3′ DNA_A Aa ATP $5 and $10'
         self.assertIn(r'$\mathrm{SO}_{4}^{2-}$',adapt(source)[0])
-        self.assertIn('H2O',adapt(source)[0])
+        self.assertIn(r'$\mathrm{H}_{2}\mathrm{O}$',adapt(source)[0])
         self.assertIn('<em>Pisum sativum</em>', html_text('*Pisum sativum*'))
 
     def test_code_money_and_nonformula(self):
@@ -495,6 +495,22 @@ class ScientificDisplayTests(unittest.TestCase):
         self.assertIn(r'\rightarrow',result)
         self.assertTrue(teaching_latex_issues('π ≤ Na⁺'))
         self.assertFalse(teaching_latex_issues(r'$\pi$ $\leq$ $\mathrm{Na}^{+}$'))
+
+
+    def test_common_ascii_chemistry_and_coefficients(self):
+        from scientific_text import render_chat,teaching_latex_issues
+        for source in ('求 3×4 的值','6÷2','2H₂ + O₂ → 2H₂O','水 H2O 与 CO2、Na+、SO4^2-'):
+            result,warnings=render_chat(source)
+            self.assertFalse(warnings)
+            self.assertNotEqual(result,source)
+            self.assertFalse(teaching_latex_issues(result))
+            self.assertEqual(render_chat(result)[0],result)
+        result=render_chat('2H₂ + O₂ → 2H₂O')[0]
+        self.assertTrue(result.startswith('$2'))
+        self.assertIn(r'2\mathrm{H}_{2}\mathrm{O}',result)
+        self.assertEqual(render_chat('Ca2+ DNA ATP Aa cost $5 and $10')[0],'Ca2+ DNA ATP Aa cost $5 and $10')
+        self.assertEqual(render_chat('`H2O Na+` https://x/CO2')[0],'`H2O Na+` https://x/CO2')
+        self.assertTrue(teaching_latex_issues('H2O Na+'))
 
 if __name__ == '__main__':
     unittest.main()
