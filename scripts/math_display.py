@@ -82,18 +82,12 @@ class Node:
             text = base.plain()
             if grouped_base(base):
                 text='('+text+')'
-            if base.kind == 'literal' and base.value in {'∫','∬','∭','∮','∑','∏','lim'}:
+            if base.kind == 'literal' and base.value == 'lim':
                 bounds = lower.plain() if lower else ''
                 if upper:
-                    bounds += ' → ' + upper.plain() if base.value in {'∫','∬','∭','∮'} else ' … ' + upper.plain()
-                if base.value=='lim':
-                    return 'lim(' + bounds + ')'
-                if base.value in {'∫','∬','∭','∮'}:
-                    for arg, table, marker in [(lower,SUBSCRIPT,'_'),(upper,SUPERSCRIPT,'^')]:
-                        if arg:
-                            value=arg.plain()
-                            text += value.translate(table) if value and all(ord(ch) in table for ch in value) else marker+'('+value+')'
-                    return text
+                    bounds += ' … ' + upper.plain()
+                return 'lim(' + bounds + ')'
+            if base.kind == 'literal' and base.value in {'∑','∏'}:
                 return text + '_(' + (lower.plain() if lower else '') + ')' + ('^(' + upper.plain() + ')' if upper else '')
             for arg, table, marker in [(lower,SUBSCRIPT,'_'),(upper,SUPERSCRIPT,'^')]:
                 if arg:
@@ -154,11 +148,7 @@ class Node:
                 rule='1.5px solid currentColor' if self.kind=='det' else '3px double currentColor'
                 table=table.replace('<mtable>', '<mtable data-fenced="'+self.kind+'" style="border-left:'+rule+';border-right:'+rule+';padding:0 .15em">',1)
                 return '<mrow>'+table+'</mrow>'
-            if self.kind=='det':
-                left,right='|','|'
-            elif self.kind=='normmatrix':
-                left,right='‖','‖'
-            elif self.kind=='cases':
+            if self.kind=='cases':
                 left,right='{',''
             else:
                 left,right={'pmatrix':('(',')'),'bmatrix':('[',']'),'matrix':('','')}.get(self.value,('[',']'))
@@ -204,7 +194,6 @@ class Parser:
         self.source, self.pos = source, 0
         self.offset=offset
         self.edits=[] if edits is None else edits
-        self.depth = 0
 
     def whitespace(self):
         while self.pos < len(self.source) and self.source[self.pos].isspace():

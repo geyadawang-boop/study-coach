@@ -31,7 +31,7 @@ import sys
 
 try:
     import sympy as sp
-except ImportError:  # pragma: no cover - environment dependent
+except ImportError:
     print("需要 sympy：pip install sympy", file=sys.stderr)
     raise SystemExit(3)
 

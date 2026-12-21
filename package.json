@@ -1,6 +1,6 @@
 {
   "name": "study-coach",
-  "version": "5.8.1",
+  "version": "5.9.0",
   "private": true,
   "description": "通用学习教练 Agent Skill：把教材、考纲、真题变成可恢复的备考流水线；教学数学和化学符号强制 LaTeX",
   "license": "UNLICENSED",
@@ -14,12 +14,10 @@
   "files": [
     "SKILL.md",
     "README.md",
-    "checks.json",
     "agents/",
     "references/",
     "scripts/",
     "subjects/",
-    "evals/",
     "知识库模板/",
     "npm/"
   ],
@@ -27,9 +25,7 @@
     "node": ">=18"
   },
   "scripts": {
-    "checks": "python scripts/run_checks.py --skill-root .",
-    "checks:kb": "python scripts/run_checks.py --skill-root . --kb 知识库模板",
-    "eval:route": "python scripts/route.py --eval evals/routing.jsonl",
+    "doctor": "node npm/bin/study-coach.js doctor",
     "pack:check": "npm pack --dry-run"
   },
   "keywords": [

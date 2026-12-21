@@ -5,15 +5,12 @@
 主查询无结果或只剩弱结果时才会补发一次 --fallback-query。
 每轮结果先过相关性门：标题+摘要与查询词几乎不重合的整条丢弃（反爬降级页常整页跑题），
 全被丢掉按 no-relevant-results 继续下一引擎，避免把噪音当 ok。
-离线自测用 --fixture-brave / --fixture-yahoo / --fixture-bing 注入本地 HTML。
 
 用法:
   python scripts/web_search.py "tanx-sinx/x^3 一题多解" \
       --include-domains bilibili.com,math.stackexchange.com
   python scripts/web_search.py "tanx-sinx/x^3 一题多解" \
       --fallback-query "limit (tan x - sin x)/x^3"   # 首个查询没结果或只剩弱结果才用
-  python scripts/web_search.py "..." --engine bing \
-      --fixture-bing evals/fixtures/search-bing.html
 
 退出码:
   0  结果通过质量门
@@ -39,7 +36,6 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from pathlib import Path
 
 BRAVE_URL = "https://search.brave.com/search?q={}"
 YAHOO_URL = "https://search.yahoo.com/search?p={}"
@@ -396,22 +392,12 @@ def search_once(query: str, args: argparse.Namespace, include: list[str],
             attempts.append({"provider": PROVIDERS[name], "status": "error", "reason": "timeout",
                              "resultCount": 0})
             break
-        fixture = getattr(args, f"fixture_{name}")
-        if fixture:
-            try:
-                page = Path(fixture).read_text(encoding="utf-8", errors="replace")
-            except OSError as exc:
-                attempts.append({"provider": PROVIDERS[name], "status": "error",
-                                 "reason": f"fixture-unreadable:{exc}", "resultCount": 0})
-                continue
-            reason = ""
-        else:
-            url = URLS[name].format(urllib.parse.quote_plus(query))
-            page, reason = fetch(url, remaining)
-            if reason:
-                attempts.append({"provider": PROVIDERS[name], "status": "error",
-                                 "reason": reason, "resultCount": 0})
-                continue
+        url = URLS[name].format(urllib.parse.quote_plus(query))
+        page, reason = fetch(url, remaining)
+        if reason:
+            attempts.append({"provider": PROVIDERS[name], "status": "error",
+                             "reason": reason, "resultCount": 0})
+            continue
 
         raw = PARSERS[name](page)
         if not raw:
@@ -536,9 +522,6 @@ def main() -> int:
     parser.add_argument("--include-domains", default="", help="只保留这些域名，逗号分隔；全滤空时降级保留并标 filterRelaxed")
     parser.add_argument("--preferred-domains", default="", help="这些域名排前面，逗号分隔")
     parser.add_argument("--fallback-query", default="", help="首个查询无结果或结果弱时再试的备选查询（如英文关键词）")
-    parser.add_argument("--fixture-brave", help="离线 Brave 结果页 HTML")
-    parser.add_argument("--fixture-yahoo", help="离线 Yahoo 结果页 HTML")
-    parser.add_argument("--fixture-bing", help="离线 Bing 结果页 HTML")
     args = parser.parse_args()
 
     try:

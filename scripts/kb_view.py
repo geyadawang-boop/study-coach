@@ -17,7 +17,7 @@ import sys
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from kb_location import scoped_markdown_files, chat_scope, selected_or_explicit, scoped_path, add_chat_argument, LocationError
+from kb_location import scoped_markdown_files, chat_scope, selected_or_explicit, add_chat_argument, LocationError
 from scientific_text import table_cell, adapt
 from record_time import zone
 from review_queue import review_state

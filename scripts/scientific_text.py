@@ -134,35 +134,6 @@ def segments(text):
 
 
 
-NATIVE_EXTRA = {'begin', 'end', 'cr', 'hline', 'det', 'iint', 'iiint', 'oint', 'limits', 'nolimits', 'displaystyle', 'textstyle', 'arcsin', 'arccos', 'arctan', 'textit'}
-NATIVE_ENVS = {'matrix', 'pmatrix', 'bmatrix', 'vmatrix', 'Vmatrix', 'cases', 'aligned', 'array', 'gathered', 'split'}
-
-def native_math(source):
-    commands = set(re.findall(r"\\([A-Za-z]+)", source.replace('\\\\', '')))
-    allowed = set(SYMBOLS) | {'frac', 'dfrac', 'tfrac', 'sqrt', 'mathrm', 'text', 'operatorname', 'mathbf', 'boldsymbol', 'vec', 'hat', 'bar', 'overline', 'underline', 'mathbb', 'mathcal', 'left', 'right', 'quad', 'qquad'} | NATIVE_EXTRA
-    envs = re.findall(r"\\(?:begin|end)\{([^}]+)\}", source)
-    if not (commands <= allowed and set(envs) <= NATIVE_ENVS):
-        return False
-    depth = 0
-    for index, ch in enumerate(source):
-        if ch in '{}' and not escaped(source, index):
-            depth += 1 if ch == '{' else -1
-            if depth < 0:
-                return False
-    if depth:
-        return False
-    stack = []
-    for match in re.finditer(r"\\(begin|end)\{([^}]+)\}", source):
-        if match.group(1) == 'begin':
-            stack.append(match.group(2))
-        elif not stack or stack.pop() != match.group(2):
-            return False
-    if stack or len(re.findall(r"\\left\b", source)) != len(re.findall(r"\\right\b", source)):
-        return False
-    _, warning = readable_math(source)
-    return warning is None or warning.startswith('unsupported macro') or warning.startswith('unsupported environment')
-
-
 def sr_answer(text):
     rendered = adapt(text, 'obsidian')[0]
     out = []
@@ -459,10 +430,8 @@ def html_text(text, mathjax=False):
                 safe = re.sub(r'(?<![\w*])\*([^*\n]+)\*(?![\w*])', r'<em>\1</em>', safe)
             out.append('<code>' + safe + '</code>' if kind == 'code' else safe)
             continue
-        plain, warning = readable_math(value)
-        safe = html.escape(plain, quote=False).replace('\n', '<br>')
         if mathjax:
-            body,notices=portable_chemistry(normalized_math_source(value))
+            body,_=portable_chemistry(normalized_math_source(value))
             body=value if body is None else unicode_math_source(body)
             tex = ('\\[' if block else '\\(') + normalize_norms(body) + ('\\]' if block else '\\)')
             out.append(html.escape(tex, quote=False).replace('\n', '&#10;').replace('\r', '&#13;').replace('\t', '&#9;'))
@@ -565,8 +534,6 @@ def main():
         rendered,warnings=render_chat(source,args.math_support,args.delimiters,args.mhchem,args.format)
     else:
         rendered,warnings=adapt(source,args.target)
-    if not args.source and args.target in ('anki', 'html'):
-        rendered = html_text(source, mathjax=args.target == 'anki')
     print(json.dumps({'text': rendered, 'warnings': warnings}, ensure_ascii=False) if args.json else rendered)
     if not args.json:
         for warning in warnings:

@@ -12,11 +12,9 @@ Usage:
   python kb_index.py build <kb_dir> [--db index.db]
   python kb_index.py embed <db> [--force]
   python kb_index.py search <db> "query" [--top 5] [--kind 例题] [--mode hybrid]
-  python kb_index.py eval <db> <queries.jsonl> [--top 5] [--mode hybrid]
   python kb_index.py stats <db>
 
-Exit codes: 0 = 正常有结果；1 = 无命中（search 输出 no match）或
-eval 未达到全中（属评估信号，不是崩溃）；2 = 库/索引/查询文件不可用；
+Exit codes: 0 = 正常有结果；1 = 无命中（search 输出 no match）；2 = 库或索引不可用；
 3 = 语义检索缺嵌入后端或缓存。
 """
 
@@ -638,68 +636,6 @@ def search(db: Path, query: str, top: int, kind: str | None = None, mode: str = 
     return 0
 
 
-def evaluate(
-    db: Path,
-    queries_path: Path,
-    top: int,
-    kind: str | None = None,
-    mode: str = "hybrid",
-) -> int:
-    """Measure hit@k / MRR against a JSONL query set.
-
-    Each line: {"query": "...", "expect": ["LEC-002", "第2章"]}
-    A hit means any expected substring appears in a result's path or heading.
-    """
-    queries = []
-    if not queries_path.is_file():
-        print(f"query set not found: {queries_path}", file=sys.stderr)
-        return 2
-    with queries_path.open(encoding="utf-8") as fh:
-        for line_no, line in enumerate(fh, 1):
-            if not line.strip():
-                continue
-            try:
-                item = json.loads(line)
-                query = str(item["query"])
-                expect = [str(x) for x in item.get("expect", [])]
-            except (json.JSONDecodeError, KeyError) as exc:
-                print(f"bad query line {line_no}: {exc}", file=sys.stderr)
-                return 2
-            queries.append((query, expect))
-
-    if not queries:
-        print("empty query set", file=sys.stderr)
-        return 2
-
-    conn = open_index(db)
-    hits = 0
-    reciprocal = 0.0
-    try:
-        for query, expect in queries:
-            rows = search_rows(conn, query, top, kind, mode, db)
-            if rows is None:
-                print("语义检索不可用：先跑 kb_index.py embed <db> 并配置嵌入后端", file=sys.stderr)
-                return 3
-            rank = None
-            for index, row in enumerate(rows, 1):
-                where = f"{row[1]} › {row[2] or ''}".lower()
-                if any(token.lower() in where for token in expect):
-                    rank = index
-                    break
-            if rank:
-                hits += 1
-                reciprocal += 1.0 / rank
-            print(f"query={query} hit@{top}={'yes' if rank else 'no'} rank={rank or '-'}")
-    finally:
-        conn.close()
-
-    print(
-        f"summary mode={mode} queries={len(queries)} hit@{top}={hits}/{len(queries)} "
-        f"mrr={reciprocal / len(queries):.3f}"
-    )
-    return 0 if hits == len(queries) else 1
-
-
 def stats(db: Path) -> None:
     conn = open_index(db)
     try:
@@ -744,23 +680,13 @@ def main() -> int:
     p_stats = sub.add_parser("stats", help="show index size")
     p_stats.add_argument("db")
 
-    p_eval = sub.add_parser("eval", help="hit@k / MRR on a JSONL query set")
-    p_eval.add_argument("db")
-    p_eval.add_argument("queries")
-    p_eval.add_argument("--top", type=int, default=5)
-    p_eval.add_argument("--kind", choices=CHUNK_KINDS)
-    p_eval.add_argument(
-        "--mode", choices=("hybrid", "bm25", "vector", "semantic"), default="hybrid"
-    )
-
-    for command in (p_build,p_search,p_embed,p_stats,p_eval):add_chat_argument(command)
+    for command in (p_build,p_search,p_embed,p_stats):add_chat_argument(command)
     args = parser.parse_args()
     try:
         if chat_scope(args.chat_id,required=False) is not None:
             kb=selected_or_explicit(args.kb_dir if args.cmd=='build' else None,args.chat_id)
             args.db=str(scoped_path(args.db if args.db else kb/'.index/index.db',kb,args.chat_id))
             if args.cmd=='build':args.kb_dir=str(kb)
-            if args.cmd=='eval':args.queries=str(scoped_path(args.queries,kb,args.chat_id))
             for sidecar in (Path(args.db).parent/EMBED_FILE,*(Path(str(args.db)+suffix) for suffix in ('-journal','-wal','-shm'))):scoped_path(sidecar,kb,args.chat_id)
         elif args.cmd=='build':args.db=args.db or 'index.db'
     except (LocationError,OSError) as exc:
@@ -776,10 +702,6 @@ def main() -> int:
         return build_embeddings(Path(args.db), args.force)
     if args.cmd == "search":
         return search(Path(args.db), args.query, max(1, args.top), args.kind, args.mode)
-    if args.cmd == "eval":
-        return evaluate(
-            Path(args.db), Path(args.queries), max(1, args.top), args.kind, args.mode
-        )
     stats(Path(args.db))
     return 0
 

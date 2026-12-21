@@ -32,12 +32,25 @@ TIERS = ("必掌握", "高频", "了解")
 NO_PREREQ = {"无", "-", "—", "–", "none", "None", ""}
 # 「0/0 型极限」「a/b」里的斜杠是术语的一部分，不能当列表分隔符。
 # 只有斜杠两侧不是字母数字时才视为并列分隔（如「极限/连续」「极限 / 连续」）。
-SPLIT_PREREQ = re.compile(r"[；;、,，]+|(?<![0-9A-Za-z])/|/(?![0-9A-Za-z])")
-MERMAID_BAD = re.compile(r"[()\[\]{}]")
+INLINE_MATH = r"(?<!\\)\$(?:\\.|[^$\\])*\$|\\\(.*?\\\)"
+COLUMN = re.compile(INLINE_MATH + r"|(?P<separator>(?<!\\)\|)")
+PREREQUISITE = re.compile(
+    INLINE_MATH + r"|(?P<separator>[；;、,，]+|(?<![0-9A-Za-z])/|/(?![0-9A-Za-z]))"
+)
 EXAMPLE_PREFIX = re.compile(r"^示例[:：]\s*")
 MUST_RATIO = 0.4
 EDGE_RATIO = 1.5
 MIN_NODES_FOR_RATIO = 5
+
+
+def split_fields(text, pattern):
+    """Ignore column and prerequisite separators inside inline LaTeX."""
+    start = 0
+    for match in pattern.finditer(text):
+        if match.lastgroup == 'separator':
+            yield text[start:match.start()]
+            start = match.end()
+    yield text[start:]
 
 
 def clean_name(value: str) -> str:
@@ -66,7 +79,7 @@ def parse_map(path: Path) -> list[dict]:
         text = line.strip()
         if not text.startswith("|"):
             continue
-        cells = [cell.strip().replace("\\|", "|") for cell in re.split(r"(?<!\\)\|", text[1:-1] if text.endswith("|") else text[1:])]
+        cells = [cell.strip().replace("\\|", "|") for cell in split_fields(text[1:-1] if text.endswith("|") else text[1:], COLUMN)]
         if len(cells) < 4:
             continue
         if all(re.fullmatch(r":?-{3,}:?", cell) for cell in cells if cell):
@@ -79,7 +92,7 @@ def parse_map(path: Path) -> list[dict]:
         raw_pre = cells[2] if len(cells) > 2 else ""
         prereq = []
         if raw_pre not in NO_PREREQ:
-            prereq = [clean_name(part) for part in SPLIT_PREREQ.split(raw_pre) if clean_name(part)]
+            prereq = [clean_name(part) for part in split_fields(raw_pre, PREREQUISITE) if clean_name(part)]
         rows.append({
             "name": name,
             "requirement": cells[1] if len(cells) > 1 else "",

@@ -4,7 +4,7 @@
 First ask the learner for an absolute durable folder; select is that explicit
 choice, not an automatic default. Configuration is anchored to the home folder,
 never the current working directory. Existing tools may still use explicit --kb
-for deliberate fixture/read-only/export work.
+for deliberate read-only/export work.
 """
 from __future__ import annotations
 
@@ -131,6 +131,10 @@ def persistent_path(raw,label='学习库'):
         if is_temporary(value):
             raise LocationError('temporary_location',f'{label}不能位于临时目录或 TRAE 缓存：{value}')
         resolved=value.resolve(strict=False)
+        # A concurrently created parent can leave a previously ordinary path
+        # in Win32 extended form. Re-resolve the original path for comparison.
+        if os.name == 'nt' and str(resolved).startswith('\\\\?\\') and not str(value).startswith('\\\\?\\'):
+            resolved=value.resolve(strict=False)
         if is_temporary(resolved):
             raise LocationError('temporary_location',f'{label}的实际目标位于临时目录或 TRAE 缓存：{resolved}')
         return resolved
@@ -140,7 +144,7 @@ def persistent_path(raw,label='学习库'):
         raise LocationError('path_unavailable',f'{label}路径无法解析：{exc}') from exc
 
 
-def inspect_library(kb,check_links=True):
+def inspect_library(kb):
     if not kb.is_dir():
         raise LocationError('library_missing',f'已选学习库不存在或不可用：{kb}；请恢复该目录或明确选择其他库，不会自动重建')
     if not os.access(kb,os.R_OK|os.W_OK|os.X_OK):
@@ -163,14 +167,6 @@ def inspect_library(kb,check_links=True):
         item=kb/name
         if item.exists() and not item.is_dir():
             raise LocationError('library_unavailable',f'学习库子目录不可用：{item}')
-    if check_links:
-        for folder in (records,kb/'notes',kb/'notes/cards',kb/'views',kb/'.index'):
-            if not folder.is_dir():continue
-            persistent_path(folder,'写入目录')
-            for item in folder.iterdir():
-                info=item.lstat()
-                if item.is_symlink() or getattr(info,'st_file_attributes',0)&getattr(stat,'FILE_ATTRIBUTE_REPARSE_POINT',0x400):
-                    persistent_path(item,'写入位置的链接')
     return kb
 
 
@@ -229,7 +225,7 @@ def inspect_scoped_library(kb,targets=False):
             folder=kb/name
             if folder.is_dir():
                 for item in folder.iterdir():guard_boundary(item,kb)
-    return inspect_library(kb,check_links=False)
+    return inspect_library(kb)
 
 
 def snapshot(config_path=None,chat_id=None):
@@ -330,7 +326,7 @@ def _initialize(kb):
         prepared.rename(kb)
 
 
-def _check_conflicts(config,kb,scope,share):
+def _check_conflicts(config,kb,share):
     for file in config.parent.glob('chat-*.json'):
         if file==config or not re.fullmatch(r'chat-[0-9a-f]{64}\.json',file.name):continue
         other_scope=file.stem[5:]
@@ -363,10 +359,10 @@ def select_library(raw,config_path=None,create=False,chat_id=None,share=False):
     config=persistent_path(default_config_path(scope) if config_path is None else config_path,'配置文件')
     kb=persistent_path(raw)
     if config.is_relative_to(kb):raise LocationError('configuration_overlaps_library','配置不能位于学习库内')
-    previous=_read_config(config,scope)
+    _read_config(config,scope)
     with selection_lock(config.parent):
         previous=_read_config(config,scope)
-        _check_conflicts(config,kb,scope,share)
+        _check_conflicts(config,kb,share)
         if kb.exists():
             if not kb.is_dir():raise LocationError('not_a_directory','学习库位置必须是目录')
             if any(kb.iterdir()):

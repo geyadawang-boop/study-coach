@@ -23,7 +23,6 @@ SOP gate); 2 = missing knowledge base.
 from __future__ import annotations
 
 import argparse
-import html
 import json
 import sys
 from pathlib import Path
