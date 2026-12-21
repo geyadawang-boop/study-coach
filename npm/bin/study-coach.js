@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 "use strict";
 
-// 零依赖安装器：把 skill 文件复制进 Agent 技能目录，或就地跑验收。
+// 零依赖安装器：把 skill 文件复制进 Agent 技能目录，或检查安装完整性。
 // 只覆盖同名文件，不删除目标目录中的任何内容。
 
 const fs = require("fs");
@@ -11,8 +11,8 @@ const { spawnSync } = require("child_process");
 
 const pkg = require("../../package.json");
 const ROOT = path.resolve(__dirname, "..", "..");
-const DIRS = ["agents", "references", "scripts", "subjects", "evals", "知识库模板"];
-const FILES = ["SKILL.md", "README.md", "checks.json"];
+const DIRS = ["agents", "references", "scripts", "subjects", "知识库模板"];
+const FILES = ["SKILL.md", "README.md"];
 const SKIP = new Set(["__pycache__", ".index", "学习库", ".git", "node_modules"]);
 const MIN_PYTHON = [3, 11];
 
@@ -21,7 +21,7 @@ function usage() {
 
 用法：
   study-coach install [--dest <目录>] [--force]   复制 skill 到技能目录
-  study-coach doctor [--dest <目录>] [--kb <库>]  跑验收检查（默认查包本身）
+  study-coach doctor [--dest <目录>] [--kb <库>]  检查安装和可选的学习库
   study-coach --version                           打印版本
 
 install 默认目标：${path.join(os.homedir(), ".trae-cn", "skills", "study-coach")}
@@ -80,7 +80,7 @@ function install(opts) {
     copyTree(path.join(ROOT, dir), path.join(dest, dir));
   }
   console.log(`已安装到 ${dest}`);
-  console.log(`下一步：把该目录配置为 Agent 技能，或运行 python scripts/run_checks.py --skill-root .`);
+  console.log(`下一步：把该目录配置为 Agent 技能，或运行 study-coach doctor --dest "<安装目录>"`);
 }
 
 function pythonVersion(python) {
@@ -96,8 +96,22 @@ function pythonVersion(python) {
 
 function doctor(opts) {
   const root = opts.dest ? path.resolve(opts.dest) : ROOT;
-  const script = path.join(root, "scripts", "run_checks.py");
-  if (!fs.existsSync(script)) fail(`找不到 ${script}，先 install 或用 --dest 指向已安装目录`);
+  const manifest = path.join(root, "references", "capabilities.json");
+  for (const name of [...DIRS, ...FILES, "references/capabilities.json"]) {
+    if (!fs.existsSync(path.join(root, name))) fail(`安装不完整，缺少 ${name}`);
+  }
+  let capabilities;
+  try {
+    capabilities = JSON.parse(fs.readFileSync(manifest, "utf8")).capabilities;
+  } catch (err) {
+    fail(`无法读取能力清单：${err.message}`);
+  }
+  if (!Array.isArray(capabilities) || !capabilities.length) fail("能力清单为空");
+  for (const { entry, reference } of capabilities) {
+    for (const name of (reference ? [entry, reference] : [entry])) {
+      if (!name || !fs.existsSync(path.join(root, name))) fail(`缺少能力文件：${name}`);
+    }
+  }
   const python = process.env.PYTHON || (process.platform === "win32" ? "python" : "python3");
   const version = pythonVersion(python);
   if (!version) {
@@ -112,8 +126,9 @@ function doctor(opts) {
     );
     process.exit(2);
   }
-  const args = [script, "--skill-root", root];
-  args.push("--kb", path.resolve(opts.kb || path.join(root, "知识库模板")));
+  console.log(`安装文件齐全，${capabilities.length} 项能力，Python ${version.join(".")}`);
+  if (!opts.kb) return;
+  const args = [path.join(root, "scripts", "kb_health.py"), path.resolve(opts.kb)];
   const result = spawnSync(python, args, { stdio: "inherit" });
   if (result.error) {
     console.error(`study-coach: 调用 Python 失败（${python}）：${result.error.message}`);

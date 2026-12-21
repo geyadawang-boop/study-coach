@@ -3,7 +3,7 @@
 
 PyMuPDF 1.28 prints a deprecation banner to stdout when the legacy alias
 `import fitz` is used. Several scripts write JSON to stdout, so that banner
-breaks downstream parsing (toc_extract, chapter_diff self-checks included).
+breaks downstream parsing (toc_extract, chapter_diff included).
 
 Import the canonical `pymupdf` module first; if only the legacy alias exists,
 import it with stdout redirected so any banner cannot leak.

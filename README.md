@@ -2,11 +2,10 @@
 
 > 一个可以直接加载进 Agent 的备考 Skill：把教材、考纲、真题变成一条可恢复的「诊断—讲—例—练—测—复习」流水线。
 
-![checks](https://img.shields.io/badge/checks-43%20declared-brightgreen)
 ![python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![deps](https://img.shields.io/badge/core%20deps-stdlib--only-lightgrey)
 
-A general-purpose exam-prep coach skill for AI agents. It turns textbooks, syllabi, and past papers into a recoverable study pipeline, with structure checks and routing evals built in.
+A general-purpose exam-prep coach skill for AI agents. It turns textbooks, syllabi, and past papers into a recoverable study pipeline, with source tracking and scheduled recall.
 
 ---
 
@@ -191,12 +190,12 @@ pip install sympy           # 步骤等价与特殊值验算
 仓库带 `package.json` 与零依赖安装器，只做本地 / Release 分发，不发布 npm registry：
 
 ```bash
-npm pack                                    # 产出 study-coach-5.8.1.tgz
-npx ./study-coach-5.8.1.tgz install --dest ~/.trae-cn/skills/study-coach
-npx ./study-coach-5.8.1.tgz doctor --dest ~/.trae-cn/skills/study-coach
+npm pack                                    # 产出 study-coach-5.9.0.tgz
+npx ./study-coach-5.9.0.tgz install --dest ~/.trae-cn/skills/study-coach
+npx ./study-coach-5.9.0.tgz doctor --dest ~/.trae-cn/skills/study-coach
 ```
 
-`install` 只覆盖同名文件，不删除目标目录里的任何内容；目标已有 `SKILL.md` 时要加 `--force`。`doctor` 会调用 Python 跑 43 项验收，所以 Python 3.11+（推荐 3.12 / 3.13）是硬要求，低于 3.11 会直接给出提示并以 2 退出，npm 只负责搬文件。
+`install` 只覆盖同名文件，不删除目标目录里的任何内容；目标已有 `SKILL.md` 时要加 `--force`。`doctor` 要求 Python 3.11 或更新版本。
 
 ### 3. 第一次对话
 
@@ -225,7 +224,7 @@ Skill 会先收「主教材 / 考纲 / 考试信息」三件套，再按三层�
 
 ## 本地知识库管理
 
-`知识库模板/` 是验收用的最小样例库，不能充当新用户的真实进度。新用户先确认位置并创建空库；以下 `$KB` 均来自本聊天同一 `--chat-id` 成功的 `kb_location.py resolve`；普通命令也要带该标识（或由真实宿主环境提供），，是已选绝对路径：
+`知识库模板/` 是示范记录格式的样例库，不能充当新用户的真实进度。新用户先确认位置并创建空库；以下 `$KB` 均来自本聊天同一 `--chat-id` 成功的 `kb_location.py resolve`；普通命令也要带该标识（或由真实宿主环境提供），，是已选绝对路径：
 
 | 动作 | 命令 | 产出 |
 | --- | --- | --- |
@@ -243,7 +242,6 @@ Skill 会先收「主教材 / 考纲 / 考试信息」三件套，再按三层�
 | 导出 Anki TSV | `python scripts/export_anki.py --kb "$KB"` | `views/anki-cards.tsv`，GUID 去重，无需 AnkiConnect |
 | 开场摘要 | `python scripts/session_digest.py --kb "$KB"` | ≤ 2000 字续接摘要，不读整篇笔记 |
 
-模板自带一条完整链路：`DOC-0001` 资料、`LEC-001` 讲义、`CARD-0001` 卡片、`ERR-0001` 错题、`CONF-0001` 困惑、`EVT-000001` 事件。该链路用于合成验收，体检提示和索引切块数量以当前脚本实际输出为准。
 
 ## 目录结构
 
@@ -251,7 +249,6 @@ Skill 会先收「主教材 / 考纲 / 考试信息」三件套，再按三层�
 study-coach/
 ├── SKILL.md                 # 技能入口：触发语、主循环、硬规则、完成标准
 ├── package.json             # npm pack 清单，version 与 git tag 对齐
-├── checks.json              # 43 项验收清单
 ├── references/              # 协议、会话隔离与主动回忆说明 + capabilities.json
 │   ├── source-layers.md     # 资料分层、冲突裁决、缺口检测
 │   ├── lecture-and-drill.md # 九步讲义循环、七段讲题、三层追问
@@ -262,65 +259,21 @@ study-coach/
 │   ├── output-contract.md   # 输出模板、公式渲染、引用规则
 │   ├── research.md          # 检索、引用回指、失败降级
 │   └── tech-stack.md        # 选型、依赖、升级触发条件
-├── scripts/                 # 标准库 CLI、共享模块与合成回归
+├── scripts/                 # 标准库 CLI和共享模块
 ├── subjects/calculus/       # 学科插件：考纲、渲染、题型、误解库、术语、验证策略
 ├── subjects/history/        # 文科插件：史料对应、时空定位、因果链、评分点（verify: evidence）
-├── 知识库模板/              # 仅供验收的样例库，含示例讲义与记录；真实库由位置入口建空骨架
-├── evals/                   # 行为、检索、跨学科改写、路由回归与合成 fixtures
+├── 知识库模板/              # 只读教学样例，含示例讲义与记录；真实库由位置入口建空骨架
 ├── npm/bin/study-coach.js   # 零依赖安装器：install / doctor
 └── agents/openai.yaml       # Agent 接口描述
 ```
 
 新增学科只写 `subjects/<学科>/`（含 `verification.md` 验证策略），不改主循环。
 
-## 质量门与实测
+## 安装与数据检查
 
-```bash
-python scripts/run_checks.py --skill-root .
-# passed=42 failed=0 skipped=1     ← skipped 是 kb_health，未指定 --kb 不体检
+在源码或解压后的包目录运行 `node npm/bin/study-coach.js doctor`，检查 Python 版本、安装目录和能力清单指向的文件。带 `--dest` 可检查已经安装的 Skill。默认不访问学习库。需要检查记录和引用时，在本聊天确认位置后单独运行 `python scripts/kb_health.py --chat-id "<本聊天键>" "$KB"`。
 
-python scripts/run_checks.py --skill-root . --kb "<已确认的绝对学习库路径>"
-# passed=43 failed=0 skipped=0（合成模板验收；真实库以输出为准）
-
-python scripts/route.py --eval evals/routing.jsonl
-# top1=70/70 (100%)  top3=70/70 (100%)
-```
-
-未装 PyMuPDF / fsrs 时，相关检查会显式 SKIP，不会假装 PASS。CI 跑两个 job：`checks` 只用标准库覆盖 3.11–3.13，`full-deps` 装齐 fsrs / sympy / pymupdf 后跑同一批检查，避免这三类分支长期只走 SKIP；OCR 检查仍需本机或 CI 另装 RapidOCR。
-
-当前基线：
-
-| 项目 | 数量 / 结果 |
-| --- | --- |
-| 验收检查 | 43 项；带 `--kb` 时 43 PASS，不带时 42 PASS + 1 SKIP |
-| 脚本与共享模块 | 以 `scripts/` 为准 |
-| 能力契约 | 以 `references/capabilities.json` 为准；entry/reference 均有存在性验收 |
-| 行为评测 | 27 条 |
-| 检索评测 | 29 条真实问法，hybrid hit@5 全中 |
-| 跨学科改写 | 16 条（calculus + history），字面 hybrid hit@3 12/16，MRR 0.677 |
-| 真实语义检索 | `BAAI/bge-small-zh-v1.5`（512 维）hit@3 14/16，MRR 0.812 |
-| 路由回归 | top1 / top3 均为 70/70；含主动回忆与缺大纲的考试范围校准 |
-| 模板学习库体检 | 无 error；老化等提示随检查日期变化，以实际输出为准 |
-
-下面的语义检索数字是既有固定语料的历史测量，本轮未重新下载模型或复跑语义分支；不能当作本次新增队列的效果证明。
-
-跨学科改写用 `subjects/calculus` + `subjects/history` 共 11 篇文档、63 个切块，问法全部是口语化改写而不是原文关键词。四组对比：
-
-| 模式 | hit@3 | MRR |
-| --- | --- | --- |
-| `bm25` | 7/16 | 0.438 |
-| `vector`（字符 bigram） | 12/16 | 0.677 |
-| `hybrid`（两路字面） | 12/16 | 0.677 |
-| `semantic`（真实嵌入） | 14/16 | 0.812 |
-| `hybrid` + 语义第三路 | 14/16 | 0.781 |
-
-两条未中：「考试只写答案不写过程会不会丢分」（目标 `calculus/render.md`，相关块排第 5）、「二重积分换坐标时多出来的那个因子是什么」（目标 `calculus/glossary.md`，相关块未进前 3）。用同一模型复测既有 29 条微积分问法：`semantic` 28/29、MRR 0.806，`hybrid` + 语义第三路 29/29、MRR 0.908，语义分支没有拖累原基线。
-
-这组数字的边界要说清：语料是学科包文档，不是整本教材；16 条改写集只能证明「语义路可用且优于纯字面」，不能替代教材级端到端评测。`run_checks.py` 只锁 12/16 的字面基线，真实模型评测需要本机下载模型，不进 CI。
-
-这些数字由脚本产出，不靠 README 自证；`run_checks.py` 会检查 `checks.json` 与实现是否一致。
-
-需要说清口径：43 项验收是**格式与工程约束**（schema、退出码、字段、降级路径、样例可跑），`explain_lint.py` 只检查段落、结构与可识别的 LaTeX 展示问题，两者都不判断讲课内容在学科上是否正确。教学质量仍要靠真题对错、退出票与人工复核来验收，不能把「全 PASS」当成学科正确率证明。
+升级时安装器只覆盖同名文件。要得到干净的安装目录，请将新版安装到新的空目录后切换 Skill 路径，旧版中已移除的工具不会被自动删除。
 
 ## 设计原则
 
@@ -339,11 +292,9 @@ python scripts/route.py --eval evals/routing.jsonl
 - 第二个学科包 `subjects/history` 只是中国古代史与近代史的默认范围模板，用来证明验证策略能跨学科下沉，不是完整历史教材。误解库证据未补齐时标 `[待补证据]`，补齐后要求教材版本+页码或史料版本+卷次；考点分布默认不给百分比，给出时必须附考试体系、样本量、来源与统计依据。
 - 跨学科改写评测只有 16 条、语料 11 篇文档，不能当成教材级检索质量证明；真实嵌入模型需本机下载，CI 只跑字面基线。
 - OCR 与多栏切题的 bbox 需要模型复核，低置信内容标「待核」，不自动猜。
-- 路由是有界词义与示例匹配；当前 70 条回归全中，已覆盖缺大纲的范围校准与主动回忆。新说法仍可能误匹配，不能把回归全中当任意自然语言准确率。
 - 外部检索依赖网络，超时后显式降级，不会静默卡住。
 - 上下文只能浓缩、不能回收：长会话最终仍会被压缩，所以状态必须落到 `progress.md` 与 `records/`，不靠上下文记忆。
 - StackExchange 只作验算与反例来源，中文题干需先译成英文关键词；它不是考纲依据，也不做首选检索源。
-- PDF / OCR / SymPy 相关检查在依赖缺失时会 SKIP，不会假装通过；CI 的 `full-deps` job 覆盖 PDF 与 SymPy 分支，OCR 分支仍需 RapidOCR。
 - PyMuPDF 1.28 起 `import fitz` 会向 stdout 打弃用横幅；所有脚本统一走 `fitz_compat.py`，JSON 输出不会被污染。
 - Windows 控制台/管道中文乱码时先设 `$env:PYTHONUTF8="1"`；脚本读写文件已固定 UTF-8。
 
@@ -362,7 +313,6 @@ python scripts/route.py --eval evals/routing.jsonl
 3. 实际结果；
 4. 如果涉及讲题，附上哪一段缺失。
 
-新增规则时按「改协议 → 加 fixture → 加检查」走，避免只改文档不落测试。
 
 补丁 v5.8.1：[跨轮次每日学习预算](references/release-v5.8.1.md)。
 

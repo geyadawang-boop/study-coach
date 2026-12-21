@@ -17,8 +17,6 @@ flags, aliases. `latex`/`flags`/`aliases` must be lists when present,
 `figure` must be a string.
 
 Exit code 0 = gate passed, 1 = errors found, 2 = cannot read input.
-This is the regression gate for paper splitting: fixtures live in
-`evals/fixtures/`.
 
 Usage:
   python intake_check.py paper.md [--expect-count 20] [--expect-total 150]
@@ -176,8 +174,8 @@ def check_jsonl(path: Path) -> tuple[list[dict], dict]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("path", help="Markdown 试卷或题目 JSONL")
-    parser.add_argument("--expect-count", type=int, help="期望题数（回归集用）")
-    parser.add_argument("--expect-total", type=float, help="期望总分（回归集用）")
+    parser.add_argument("--expect-count", type=int, help="期望题数（与原卷核对）")
+    parser.add_argument("--expect-total", type=float, help="期望总分（与原卷核对）")
     parser.add_argument("--expect-types", help="期望题型分布，如「计算:2,证明:1」（仅 JSONL）")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()

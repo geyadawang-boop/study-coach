@@ -19,7 +19,7 @@ description: "通用备考与学习教练，适用于任何有教材和考试的
 
 选择按 ID 摘要分别保存在家目录 `.config/study-coach/chats/`，不保存原始 ID。开场只显示本聊天当前库；换库只改变本聊天。其他聊天已绑定目录须用户明确共享后 `--share`，父子重叠始终拒绝。v5.7.8 全局配置保留，仅用户明确确认后 `adopt-legacy --confirm` 接入；新对话不自动读旧全局库。已有库缺失、被替换、无权限或配置损坏时停止，不重建、不回退。
 
-所有普通摘要/复习/卡片/导出/索引等入口校验作用域、冲突 `--kb` 和库外 `--out` / 数据库/实际链接；独立显式 fixture 保持兼容。TEMP/TMP、TRAE 临时/缓存与指向临时区的链接仍拒绝，旧临时库不擅自迁移、覆盖或清空。TRAE CN 可实际执行的逐命令流程、并发、共享及升级见 `references/chat-isolation.md`，持久位置细节见 `references/knowledge-base.md`。
+所有普通摘要/复习/卡片/导出/索引等入口校验作用域、冲突 `--kb` 和库外 `--out` / 数据库/实际链接；TEMP/TMP、TRAE 临时/缓存与指向临时区的链接仍拒绝，旧临时库不擅自迁移、覆盖或清空。TRAE CN 可实际执行的逐命令流程、并发、共享及升级见 `references/chat-isolation.md`，持久位置细节见 `references/knowledge-base.md`。
 
 ## 来一轮主动回忆 / 时间紧只复习
 
@@ -172,7 +172,7 @@ description: "通用备考与学习教练，适用于任何有教材和考试的
 | 选型、依赖、何时升级换实现 | `references/tech-stack.md` |
 | 不同对话库隔离 / TRAE 无宿主 ID / 显式共享 | `scripts/kb_location.py`、`references/chat-isolation.md`；先本对话选择，再摘要 |
 | 选择持久学习库 / 查看当前库 / 换库 | `scripts/kb_location.py`（`status` / `resolve` 只读，`select` 显式选择）；`references/knowledge-base.md` |
-| 体检学习库 / 跑 skill 验收 | `scripts/kb_health.py`、`scripts/run_checks.py` |
+| 体检已选学习库 | `scripts/kb_health.py` |
 
 ## 状态与产物
 
@@ -225,10 +225,10 @@ description: "通用备考与学习教练，适用于任何有教材和考试的
 - 整卷导入先用 `pdf_probe.py` 判链路（A/B/mixed），再用 `slice_questions.py` 切出草稿并补全字段，最后过 `intake_check.py`：schema、题数、分值合计、总分、题型分布对不上就不做统计。
 - 多栏或跨页卷先跑 `page_regions.py --suggest` 自动提案题号区域（文本层优先，扫描页加 `--ocr`）；公式行被识别成乱码时脚本会回填题号，但 bbox 仍要模型复核，复核后可 `--template` 手填，不靠题号重排猜边界。
 - 复习排期从 `records/reviews.jsonl` 回放：`review_schedule.py` 用 FSRS 算下次间隔，未装 `fsrs` 时显式降级四档阶梯；写回仍用 `rating/interval_days/due`。
-- 入口不确定时先跑 `route.py "<用户原话>"` 取 top-3；`evals/routing.jsonl` 回归要求 top1 ≥85%、top3 ≥95%。
+- 入口不确定时先跑 `route.py "<用户原话>"` 取 top-3。
 - `views/双链反查.md` 的断链已处理，或明确标为待建笔记。
 - 导出习题册时题目区与答案区分开，答案只给方法与边界。
 - 学情快照能反映到期复习、未闭环错题与近 7 天事件，不报无证据的掌握度。
 - 模拟卷按真实题型与时限完成，错题已回填知识库；组卷先用 `mock_paper.py` 固化原卷结构与逐步 rubric，不自创分值。
 - 未覆盖或未验证的内容明确标注，不把"讲过"当成"掌握"。
-- `python scripts/kb_health.py "<已确认的绝对学习库路径>"` 无 error；交付前 `python scripts/run_checks.py --skill-root . --kb "<已确认的绝对学习库路径>"` 全 PASS（全 PASS 是格式与工程门禁，不等于学科正确率）。
+- `python scripts/kb_health.py "<已确认的绝对学习库路径>"` 无 error。

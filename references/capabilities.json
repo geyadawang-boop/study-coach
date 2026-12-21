@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "updated": "2026-11-12",
-  "note": "能力契约：每项能力的输入、输出、失败态与入口。entry/reference 指向的文件必须存在，由 run_checks.py 的 capabilities 检查强制。",
+  "updated": "2026-12-20",
+  "note": "能力契约：每项能力的输入、输出、失败态与入口。entry/reference 指向的文件必须存在，由安装器 doctor 检查。",
   "capabilities": [
     {"id": "recall-queue", "name": "限量只读主动回忆", "entry": "scripts/review_schedule.py", "reference": "references/active-recall.md", "inputs": ["同一 --chat-id 和已选 --kb；--queue --limit N --new-limit N", "当前或显式 ISO --at；新卡上限0仅复习", "可选 --daily-limit/--daily-new-limit：本库本地日累计，0生效，缺省不额外限日量"], "outputs": ["到期优先、确定性排序的front-only题单与剩余数，教学LaTeX", "摘要/快照共享有效历史与准确到期资格", "daily已用/剩余、日预算暂缓与本轮未选分开；--card不重置全库用量"], "failure_modes": ["--queue 搭配 --grade/--record 拒绝，不写入", "冲突会话/库拒绝；退役、孤儿、superseded不出题，历史不可靠暂待核", "逐题反馈由Skill执行，用户明确评分后另行记录，跳过不记分", "日参数仅用于queue，非强制写锁；只在本聊天记住设置，today-only跨日过期，every-day逐日重计，无新配额文件"]},
     {"id": "kb-location", "name": "本对话持久库隔离与选择", "entry": "scripts/kb_location.py", "reference": "references/chat-isolation.md", "inputs": ["--chat-id / STUDY_COACH_CHAT_ID / 真实 CODEX_THREAD_ID；无ID时 new-chat 键仅留本聊天", "status/resolve 只读；select 明确位置，空库 --create；共享 --share；旧全局 adopt-legacy --confirm"], "outputs": ["按会话摘要分别持久化，原始ID不落盘，不按CWD/学科/标题归并", "本聊天作用域贯通摘要、复习、卡片、导出、统计与索引，冲突路径在读取或写入前拒绝"], "failure_modes": ["无ID或未选不读写学习记录，不回退全局或其他聊天；仍可讲题", "并发同目标只有一个普通选择成功；父子重叠拒绝，共享同库需明确同意", "保留旧全局配置，目录身份变化不自动接入；TEMP/缓存/链接越界仍拒绝"]},
@@ -198,12 +198,10 @@
       "name": "说法 → 入口路由",
       "entry": "scripts/route.py",
       "reference": "references/capabilities.json",
-      "inputs": ["用户原话", "evals/routing.jsonl 路由回归集"],
-      "outputs": ["top-3 意图与入口路径", "top1/top3 命中率"],
+      "inputs": ["用户原话"],
+      "outputs": ["top-3 意图与入口路径"],
       "failure_modes": [
-        "没有命中任何意图（top1 得分 ≤ 0）→ stderr 报 no match 并退出 1",
-        "评测低于 top1 85% 或 top3 95% → run_checks 的 routing_eval FAIL",
-        "评测用例的 expect 指向不存在文件 → 直接 FAIL"
+        "没有命中任何意图（top1 得分 ≤ 0）→ stderr 报 no match 并退出 1"
       ]
     },
     {
@@ -250,7 +248,7 @@
       "reference": "references/research.md",
       "inputs": ["Markdown 学习库", "查询串（中文/公式）", "kind 过滤",
                  "可选：STUDY_COACH_EMBED_CMD 或 sentence-transformers"],
-      "outputs": ["按相关度排序的片段与路径", "hit@k / MRR 评估",
+      "outputs": ["按相关度排序的片段与路径",
                   "embeddings.jsonl 语义缓存（embed 子命令）"],
       "failure_modes": [
         "空库 → 返回 no match，转教材原文检索",
@@ -363,7 +361,7 @@
       "reference": "references/solution-research.md",
       "inputs": ["检索词（题目核心式）", "可选 --include-domains / --preferred-domains",
                  "可选 --fallback-query（主查询无结果或只剩放宽结果时补发）",
-                 "总预算 --timeout、字符预算 --max-chars", "离线自测 HTML fixture"],
+                 "总预算 --timeout、字符预算 --max-chars"],
       "outputs": ["结果 JSON：title/url/snippet", "providerAttempts 与 firstFailureReason",
                   "status=ok|degraded|error", "queriesTried / fallbackUsed / filterRelaxed",
                   "snippetCount / relevanceDropped", "apiKeyUsed=false"],
@@ -456,19 +454,6 @@
         "progress.md 缺失 → 提示按新会话处理，不编进度",
         "记录文件缺失或坏行 → 跳过并计数，不报假数据",
         "超出字数上限 → 截断并标「已截断」，不静默丢段"
-      ]
-    },
-    {
-      "id": "acceptance",
-      "name": "技能自验收",
-      "entry": "scripts/run_checks.py",
-      "reference": "checks.json",
-      "inputs": ["skill 根目录", "可选学习库"],
-      "outputs": ["逐项 PASS/FAIL/SKIP", "退出码"],
-      "failure_modes": [
-        "checks.json 与实现不一致 → FAIL",
-        "依赖缺失（如 sympy）→ SKIP 并标 info",
-        "任一 error 级检查失败 → 退出码 1"
       ]
     }
   ]

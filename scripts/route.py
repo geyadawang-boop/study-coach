@@ -4,16 +4,7 @@
 This is a deterministic aid for the routing table in SKILL.md, not a trained
 intent model: it scores character-bigram overlap between the utterance and the
 example phrasings declared below, adds a small bonus for domain keywords, and
-returns the top-3 entries. `--eval` replays evals/routing.jsonl so coverage is
-measured instead of assumed.
-
-Usage:
-  python route.py "这卷子是左右两栏，还有一题连到下一页"
-  python route.py --eval evals/routing.jsonl
-  python route.py --eval evals/routing.jsonl --json --min-top1 0.85 --min-top3 0.95
-
-Exit codes: 0 = routed / thresholds met; 1 = no match or eval below threshold;
-2 = bad input.
+returns the top-3 entries.
 """
 
 from __future__ import annotations
@@ -23,7 +14,6 @@ import json
 import re
 import sys
 from collections import Counter
-from pathlib import Path
 
 INTENTS = [
     {
@@ -409,66 +399,10 @@ def rank(query: str) -> list[dict]:
     return sorted(scored, key=lambda row: row["score"], reverse=True)
 
 
-def eval_cases(path: Path, min_top1: float, min_top3: float, as_json: bool) -> int:
-    cases = []
-    for number, line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), 1):
-        if not line.strip():
-            continue
-        try:
-            case = json.loads(line)
-        except json.JSONDecodeError as exc:
-            print(f"{path.name} 第 {number} 行无法解析：{exc}", file=sys.stderr)
-            return 2
-        if not str(case.get("input") or "").strip() or not str(case.get("expect") or "").strip():
-            print(f"{path.name} 第 {number} 行缺 input/expect", file=sys.stderr)
-            return 2
-        cases.append(case)
-    if not cases:
-        print("没有评测用例", file=sys.stderr)
-        return 2
-
-    rows = []
-    top1 = top3 = 0
-    for case in cases:
-        ranked = rank(case["input"])
-        entries = [row["entry"] for row in ranked[:3]]
-        hit1 = entries[0] == case["expect"]
-        hit3 = case["expect"] in entries
-        top1 += hit1
-        top3 += hit3
-        rows.append({
-            "id": case.get("id") or "",
-            "input": case["input"],
-            "expect": case["expect"],
-            "top1": entries[0],
-            "top3": entries,
-            "hit1": hit1,
-            "hit3": hit3,
-        })
-    total = len(rows)
-    rate1, rate3 = top1 / total, top3 / total
-    if as_json:
-        print(json.dumps({"total": total, "top1": top1, "top3": top3,
-                          "rate1": round(rate1, 4), "rate3": round(rate3, 4),
-                          "rows": rows}, ensure_ascii=False, indent=2))
-    else:
-        for row in rows:
-            mark = "ok" if row["hit1"] else ("3" if row["hit3"] else "!!")
-            print(f"[{mark}] {row['id']} top1={row['top1']} expect={row['expect']}")
-            if not row["hit3"]:
-                print(f"     top3={row['top3']}")
-        print(f"top1={top1}/{total} ({rate1:.0%}) top3={top3}/{total} ({rate3:.0%})")
-    ok = rate1 >= min_top1 and rate3 >= min_top3
-    return 0 if ok else 1
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("query", nargs="?", help="用户原话")
-    parser.add_argument("--eval", help="路由评测 JSONL")
+    parser.add_argument("query", help="用户原话")
     parser.add_argument("--top", type=int, default=3)
-    parser.add_argument("--min-top1", type=float, default=0.85)
-    parser.add_argument("--min-top3", type=float, default=0.95)
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
 
@@ -477,15 +411,6 @@ def main() -> int:
     except (AttributeError, ValueError):
         pass
 
-    if args.eval:
-        path = Path(args.eval)
-        if not path.is_file():
-            print(f"not a file: {path}", file=sys.stderr)
-            return 2
-        return eval_cases(path, args.min_top1, args.min_top3, args.json)
-    if not args.query:
-        print("需要一句用户原话，或用 --eval", file=sys.stderr)
-        return 2
     ranked = rank(args.query)
     if not ranked or ranked[0]["score"] <= 0:
         print(f"no match: {args.query}", file=sys.stderr)

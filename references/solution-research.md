@@ -35,7 +35,7 @@ python scripts/web_search.py "tanx-sinx/x^3 一题多解" \
 - `--fallback-query`：首个查询无结果、或只拿到弱结果（含 `filterRelaxed`、摘要全空）时补发一次（典型是中文题干配英文关键词打 StackExchange）；`queriesTried` 与 `fallbackUsed` 写进 JSON。
 - `status=error`：读 `firstFailureReason`，`challenge-detected` / `timeout` / `no-results` / `no-relevant-results` / `budget-exhausted` 原样写进降级说明。
 - 输出 JSON：`results[].title/url/snippet`、`providerAttempts`（含 `snippetCount` / `relevanceDropped`）、`filterRelaxed`、`apiKeyUsed=false`、`resultChars`。
-- 只发 GET，不登录、不带 key、不落盘；离线自测用 `--fixture-brave` / `--fixture-yahoo` / `--fixture-bing`。
+- 只发 GET，不登录、不带 key、不落盘。
 - 传输优先 `curl.exe`（Yahoo 对 urllib 的指纹常回 500），没有 curl 时退回 urllib 并重试一次。
 
 外部检索统一走这个脚本，用 `--include-domains` 把范围锁在 B 站、StackExchange、arXiv，避免搜到不可控页面。
