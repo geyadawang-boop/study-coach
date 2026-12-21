@@ -1,6 +1,6 @@
 ---
 name: study-coach
-description: "通用备考与学习教练，适用于任何有教材和考试的学科（数学、物理、化学、计算机、语言、资格考试）。每个对话必须先以真实宿主 ID 或本聊天随机键隔离选择，禁止读取上个对话或旧全局库；首次写入前必须询问并确认持久学习库绝对路径，禁止使用 temp、TRAE 临时目录或当前目录默认建库；未选择仍可讲题但不写学习记录。随后收教材、考纲、真题，按 layer/kind/trust/coverage 四标建立资料库并检测缺口；随后按「诊断—讲—例—练—测—退出票」逐讲推进，用真题带练暴露问题，把错误沉淀成可检索卡片。当用户说主动回忆、刷卡、只复习不出新卡、复习、备考、刷题、讲题、错题、考纲、真题、模拟卷、学习计划、知识点梳理，或说「要考试了帮我准备」「这道题不会」「帮我安排复习」「导入这份试卷」时触发。All teaching output, including isolated math and chemistry symbols in chat, must use delimited LaTeX; no Unicode fallback. Use when the user asks for exam preparation, tutoring, practice problems, mistake review, syllabus alignment, past-paper analysis, or study planning for any subject."
+description: "通用备考与学习教练，适用于任何有教材和考试的学科（数学、物理、化学、计算机、语言、资格考试）。每个对话必须先以真实宿主 ID 或本聊天随机键隔离选择，禁止读取上个对话或旧全局库；首次写入前必须询问并确认持久学习库绝对路径，禁止使用 temp、TRAE 临时目录或当前目录默认建库；未选择仍可讲题但不写学习记录。随后收教材、考纲、真题，按 layer/kind/trust/coverage 四标建立资料库并检测缺口；随后按「诊断—讲—例—练—测—退出票」逐讲推进，用真题带练暴露问题，把错误沉淀成可检索卡片。当用户说薄弱点诊断、补前置知识、学习路径、主动回忆、刷卡、只复习不出新卡、复习、备考、刷题、讲题、错题、考纲、真题、模拟卷、学习计划、知识点梳理，或说「要考试了帮我准备」「这道题不会」「帮我安排复习」「导入这份试卷」时触发。All teaching output, including isolated math and chemistry symbols in chat, must use delimited LaTeX; no Unicode fallback. Use when the user asks for exam preparation, tutoring, practice problems, mistake review, syllabus alignment, past-paper analysis, or study planning for any subject."
 ---
 
 # 通用学习教练
@@ -20,6 +20,10 @@ description: "通用备考与学习教练，适用于任何有教材和考试的
 选择按 ID 摘要分别保存在家目录 `.config/study-coach/chats/`，不保存原始 ID。开场只显示本聊天当前库；换库只改变本聊天。其他聊天已绑定目录须用户明确共享后 `--share`，父子重叠始终拒绝。v5.7.8 全局配置保留，仅用户明确确认后 `adopt-legacy --confirm` 接入；新对话不自动读旧全局库。已有库缺失、被替换、无权限或配置损坏时停止，不重建、不回退。
 
 所有普通摘要/复习/卡片/导出/索引等入口校验作用域、冲突 `--kb` 和库外 `--out` / 数据库/实际链接；TEMP/TMP、TRAE 临时/缓存与指向临时区的链接仍拒绝，旧临时库不擅自迁移、覆盖或清空。TRAE CN 可实际执行的逐命令流程、并发、共享及升级见 `references/chat-isolation.md`，持久位置细节见 `references/knowledge-base.md`。
+
+## 薄弱点与学习路径
+
+用户想查断层、反复做错或不知道先补什么时，按 `references/learning-path.md`，先确认本聊天已选学习库，再运行 `python scripts/learning_path.py --chat-id "<本聊天键>" --json`。指定目标时加 `--target "<知识点全名>"`。根据证据先问一道具体诊断题，等学生指出卡住的步骤。只补当前缺口，再做无提示变式并回到原题。缺证据先问，地图冲突先核对，不按一次评分推断根因或自动改级。
 
 ## 来一轮主动回忆 / 时间紧只复习
 
@@ -139,6 +143,7 @@ description: "通用备考与学习教练，适用于任何有教材和考试的
 | 切题质检、schema/题数/总分/题型分布核对 | `scripts/intake_check.py` |
 | 从页面文本/OCR 结果切出题目草稿（标待核与疑似边界） | `scripts/slice_questions.py` |
 | 多栏/跨页试卷：先自动提案题号区域，模型复核 bbox 后裁图逐区取文 | `scripts/page_regions.py --suggest`，复核后可 `--template` 手填 |
+| 薄弱点诊断 / 前置补习 / 自适应学习路径 | `scripts/learning_path.py`、`references/learning-path.md` |
 | 限量主动回忆 / 刷一轮卡 / 不出新卡 | `scripts/review_schedule.py --queue`、`references/active-recall.md`；先正面、等作答、明确评分 |
 | 复习排期：回放复习历史，算下次间隔与到期日 | `scripts/review_schedule.py` |
 | 把卡片导出成 Obsidian 每卡一文件（`::` 多行卡 + `#review`，路径稳定不丢复习进度） | `scripts/export_cards.py` |
@@ -149,7 +154,7 @@ description: "通用备考与学习教练，适用于任何有教材和考试的
 | 讲题稿/追问稿写完后的结构与深度检查（七段 / 三层） | `scripts/explain_lint.py` |
 | 用户要更优解/一题多解，或题目有多种主流方法：检索 B 站、StackExchange、arXiv 并做多解对比 | `references/solution-research.md` |
 | 需要真联网检索 B 站/学术站点（Brave → Yahoo → Bing，零 key、带预算、相关性门与反爬识别） | `scripts/web_search.py` |
-| 入口不确定：把用户原话映射到 top-3 文档/脚本，并跑路由回归 | `scripts/route.py` |
+| 入口不确定：把用户原话映射到 top-3 文档/脚本 | `scripts/route.py` |
 | 整卷报告（题型/考点/难度/陷阱/母题） | `scripts/paper_report.py` |
 | 模拟卷组卷蓝图与逐步 rubric | `scripts/mock_paper.py` |
 | 扫描版教材无内嵌目录，抽印刷目录页给模型校对 | `scripts/toc_extract.py` |
@@ -161,7 +166,7 @@ description: "通用备考与学习教练，适用于任何有教材和考试的
 | 讲前检索、引用回指、检索失败降级 | `references/research.md` |
 | 渲染题型卡/错题视图/学情快照/双链反查 | `scripts/kb_view.py` |
 | 统计高频困惑点 | `scripts/kb_stats.py` |
-| 跨讲义/真题/知识库检索，按定理/步骤/例题/陷阱过滤，hit@k 评估；可选语义检索（`embed` + `--mode semantic`，缺后端退出 3） | `scripts/kb_index.py` |
+| 跨讲义/真题/知识库检索，按定理/步骤/例题/陷阱过滤；可选语义检索（`embed` + `--mode semantic`，缺后端退出 3） | `scripts/kb_index.py` |
 | 按考点或错题导出可打印习题册 | `scripts/export_book.py` |
 | 验算解答步骤（逐步等价 + 特殊值） | `scripts/step_check.py` |
 | 数学聊天、LaTeX 排版、化学/生物符号与卡片导出 | `scripts/scientific_text.py`（共享结构 `scripts/math_display.py`）、`references/scientific-display.md`；化学 `subjects/chemistry/render.md`，生物 `subjects/biology/render.md`，验证见各自 verification.md |

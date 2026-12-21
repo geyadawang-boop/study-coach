@@ -26,7 +26,6 @@ import hashlib
 import os
 import tempfile
 import uuid
-import html
 import json
 import re
 import sys

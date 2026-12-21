@@ -33,7 +33,7 @@ import re
 import sys
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
-from kb_location import selected_or_explicit, scoped_path, add_chat_argument, LocationError
+from kb_location import selected_or_explicit, add_chat_argument, LocationError
 
 from record_time import zone, review_time, review_order, persisted_due
 from review_queue import build_queue, valid_history

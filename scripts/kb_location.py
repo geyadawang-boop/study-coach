@@ -131,6 +131,10 @@ def persistent_path(raw,label='学习库'):
         if is_temporary(value):
             raise LocationError('temporary_location',f'{label}不能位于临时目录或 TRAE 缓存：{value}')
         resolved=value.resolve(strict=False)
+        # A concurrently created parent can leave a previously ordinary path
+        # in Win32 extended form. Re-resolve the original path for comparison.
+        if os.name == 'nt' and str(resolved).startswith('\\\\?\\') and not str(value).startswith('\\\\?\\'):
+            resolved=value.resolve(strict=False)
         if is_temporary(resolved):
             raise LocationError('temporary_location',f'{label}的实际目标位于临时目录或 TRAE 缓存：{resolved}')
         return resolved

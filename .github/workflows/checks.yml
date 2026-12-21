@@ -19,4 +19,5 @@ jobs:
         run: |
           npm pack
           tar -xzf study-coach-*.tgz
+          python -m compileall -q package/scripts
           node package/npm/bin/study-coach.js doctor
